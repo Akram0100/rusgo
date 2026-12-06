@@ -29,7 +29,7 @@ Bu fayl loyihani davom ettiradigan AI agent uchun yozilgan. Ishni boshlashdan ol
 ```bash
 npm install            # bog'liqliklar (node_modules bor)
 npm run lint           # tsc --noEmit — tip tekshiruvi
-npm test               # logic + audio (138) va server (29) testlari
+npm test               # logic + audio (139) va server (29) testlari
 npx vite build         # build tekshiruvi
 npm run audio:generate # MP3 yaratish (Gemini TTS, kunlik limit)
 npm run dev            # lokal server (tsx server.ts)
@@ -97,7 +97,7 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
 
 ## 6. Audio (MP3)
 
-- **Holat:** 1013 ta iboradan 148 tasining MP3 fayli bor. Qolganlarini sayt `/api/tts` orqali jonli ovozlaydi; bu Gemini kvotasini sarflaydi.
+- **Holat:** 1013 ta iboradan 307 tasining MP3 fayli bor (30.3%, ~4.2 MB). Qolganlarini sayt `/api/tts` orqali faqat o'quvchi bosganda jonli ovozlaydi (fonda oldindan yuklash `60d7f7d` da olib tashlangan); bu Gemini kvotasini sarflaydi.
 - **Kunlik limit:**
   - `GEMINI_API_KEY` — kuniga ~100 so'rov. Bu kvotani saytning `/api/tts` i ham ishlatadi.
   - `_2`, `_3` — kuniga ~10 tadan.
@@ -109,9 +109,9 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
   4. push qiling, faqat foydalanuvchi "ok" desa.
 - **Yo'l:** papka `public/audio`, `audio/` emas.
 
-## 7. Hozirgi holat (2026-10-06)
+## 7. Hozirgi holat (2026-12-06)
 
-Hammasi oxirgi commit `196e44a` gacha push qilingan va saytda ishlayapti.
+Hammasi oxirgi commit `a80ae42` gacha push qilingan va saytda ishlayapti.
 
 - **Kontent:**
   - 48 ta A1 darsi (~480 so'z) osondan qiyinga 8 bosqichda tartiblangan.
@@ -129,6 +129,10 @@ Hammasi oxirgi commit `196e44a` gacha push qilingan va saytda ishlayapti.
   - "Kunlik maqsad" oynasi telefonda (`sm` dan tor ekranda) ko'rsatilmaydi.
 
   Bu uchala tuzatish saytdagi yangi bundleda borligi tekshirildi. Lekin natija ekrani va "Keyingi darsga o'tish"ni brauzerda ko'rib chiqish tugatilmadi. Birinchi navbatda shuni tekshiring.
+- **Keyingi commitlar:**
+  - `d35fdb2`: +159 ta MP3 qo'shildi (jami 307/1013);
+  - `60d7f7d`: `/api/tts` ni fonda oldindan chaqirish olib tashlandi;
+  - `a80ae42`: ishlatilmayotgan `motion` paketi va 3 ta keraksiz fayl (`LessonSelector.tsx`, `PWAInstallButton.tsx`, `usePWAInstall.ts`) o'chirildi, `bun.lock` yangilandi; saytda `index-Da1q6akg.js` bilan tekshirildi.
 
 ## 8. Ochiq ishlar (taklif tartibida)
 
@@ -140,7 +144,6 @@ Hammasi oxirgi commit `196e44a` gacha push qilingan va saytda ishlayapti.
 2. **Kichik ekranda 4-variant pastki "Tekshirish" paneli ostida qolishi mumkin.** Sahifa aylanadi, shuning uchun bu hozircha qoldirilgan.
 3. **Tinish belgisi so'z bo'lagiga yopishgan.** Muqobil tartibda "Я в Москве. живу" ko'rinishi chiqadi. Bu faqat ko'rinish masalasi, javob to'g'ri tekshiriladi.
 4. **Texnik qarzlar:**
-   - `bun.lock` eskirgan, Vercel shu fayl bilan o'rnatadi; `bun install` kerak.
    - `firestore.rules` deploy qilinmagan.
    - Firebase web apiKey ommaviy repoda turibdi; Google Cloud'da kalitga cheklov qo'yish kerak.
    - XP brauzerda hisoblanadi; haqiqiy reyting uchun server tomonida hisoblash kerak.
