@@ -10,6 +10,7 @@ import {
 import { AudioButton } from './AudioButton';
 import { HighlightedText } from './HighlightedText';
 import { playTileClick, speakRussian } from '../utils/audio';
+import { formatWordTile } from '../utils/typing';
 import { CheckCircle2, XCircle, HelpCircle, Mic, Sparkles, Volume2 } from 'lucide-react';
 
 interface ExerciseRendererProps {
@@ -372,7 +373,7 @@ const TranslateOrderView: React.FC<{
               className="px-4 py-2.5 bg-white text-slate-900 border-2 border-slate-300 hover:border-slate-400 rounded-xl font-bold text-base shadow-sm active:translate-y-0.5 transition-all hover:bg-rose-50 hover:text-rose-700"
               title="Qaytadan olib tashlash uchun bosing"
             >
-              {word}
+              {formatWordTile(word)}
             </button>
           ))
         )}
@@ -400,7 +401,7 @@ const TranslateOrderView: React.FC<{
                     : 'bg-white border-slate-300 text-slate-800 hover:border-blue-500 hover:bg-blue-50/50 active:translate-y-0.5 cursor-pointer'
                 }`}
               >
-                {word}
+                {formatWordTile(word)}
               </button>
             );
           })}

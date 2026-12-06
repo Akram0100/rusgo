@@ -19,6 +19,18 @@ export const isRightOrder = (words: string[], correctOrder: string[], acceptedOr
   return given !== '' && [correctOrder.join(' '), ...acceptedOrders].some((order) => normalizeTyped(order) === given);
 };
 
+/**
+ * Formats a word tile for display in `translate_order`: strips trailing sentence punctuation
+ * (e.g. "Москве." -> "Москве", "утро," -> "утро", "стоит?" -> "стоит") so tiles never give away
+ * sentence positions and alternative word orders never show misplaced periods like "Я в Москве. живу".
+ * Falls back to the trimmed original token if stripping would leave an empty string.
+ */
+export const formatWordTile = (word: string): string => {
+  const trimmed = word.trim();
+  const cleaned = trimmed.replace(/[.,!?;:…]+$/g, '').trim();
+  return cleaned || trimmed;
+};
+
 /** Edits (insert, delete, replace) that turn `a` into `b`. */
 const editDistance = (a: string, b: string): number => {
   let previous = Array.from({ length: b.length + 1 }, (_, j) => j);

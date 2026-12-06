@@ -64,7 +64,7 @@ import {
 } from '../src/utils/review';
 import { collectAudioTexts } from '../src/utils/audioTexts';
 import type { Exercise, LearnWordExercise, MultipleChoiceExercise, TypeWordExercise } from '../src/types/lesson';
-import { checkTyped, checkTypedAgainst, isRightOrder, normalizeTyped } from '../src/utils/typing';
+import { checkTyped, checkTypedAgainst, formatWordTile, isRightOrder, normalizeTyped } from '../src/utils/typing';
 import type { UserStats } from '../src/types/gamification';
 
 const HAS_CYRILLIC = /[А-Яа-яЁё]/;
@@ -532,6 +532,44 @@ describe('typing steps (src/utils/typing.ts, src/utils/duolingoFlow.ts)', () => 
     assert.equal(isRightOrder(['грустно', 'мне', 'без', 'семьи.'], answer, accepted), false, 'an order nobody accepted');
     assert.equal(isRightOrder(['Мне', 'грустно'], answer, accepted), false, 'words missing');
     assert.equal(isRightOrder([], answer, accepted), false);
+  });
+
+  it('formatWordTile strips trailing sentence punctuation from word tiles without breaking grading or uniqueness', () => {
+    assert.equal(formatWordTile('Москве.'), 'Москве');
+    assert.equal(formatWordTile('утро,'), 'утро');
+    assert.equal(formatWordTile('стоит?'), 'стоит');
+    assert.equal(formatWordTile('Привет!'), 'Привет');
+    assert.equal(formatWordTile('по-русски.'), 'по-русски');
+    assert.equal(formatWordTile('?'), '?');
+
+    for (const lesson of INITIAL_LESSONS) {
+      for (const exercise of lesson.exercises) {
+        if (exercise.type !== 'translate_order') continue;
+        const formattedPool = exercise.words_pool.map(formatWordTile);
+        assert.equal(
+          new Set(formattedPool).size,
+          new Set(exercise.words_pool).size,
+          `${lesson.lesson_id}/e${exercise.id}: tile collision after formatting`,
+        );
+        for (const tile of formattedPool) {
+          assert.ok(tile.length > 0 && !/[.,!?;:…]$/.test(tile), `${lesson.lesson_id}/e${exercise.id}: ${tile}`);
+        }
+        const formattedAnswer = exercise.correct_order.map(formatWordTile);
+        assert.equal(
+          isRightOrder(formattedAnswer, exercise.correct_order, exercise.accepted_orders),
+          true,
+          `${lesson.lesson_id}/e${exercise.id}`,
+        );
+        for (const alt of exercise.accepted_orders ?? []) {
+          const formattedAlt = alt.split(/\s+/).map(formatWordTile);
+          assert.equal(
+            isRightOrder(formattedAlt, exercise.correct_order, exercise.accepted_orders),
+            true,
+            `${lesson.lesson_id}/e${exercise.id}: ${alt}`,
+          );
+        }
+      }
+    }
   });
 
   it('a lesson whose words are all long phrases gets no typing step', () => {
