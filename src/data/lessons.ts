@@ -1345,6 +1345,7 @@ import { LESSON_29_DATA, LESSON_30_DATA, LESSON_31_DATA, LESSON_32_DATA, LESSON_
 import { LESSON_34_DATA, LESSON_35_DATA, LESSON_36_DATA, LESSON_37_DATA, LESSON_38_DATA } from './a1Unit6';
 import { LESSON_39_DATA, LESSON_40_DATA, LESSON_41_DATA, LESSON_42_DATA, LESSON_43_DATA } from './a1Unit7';
 import { LESSON_44_DATA, LESSON_45_DATA, LESSON_46_DATA, LESSON_47_DATA, LESSON_48_DATA } from './a1Unit8';
+import { LESSON_49_DATA, LESSON_50_DATA, LESSON_51_DATA, LESSON_52_DATA, LESSON_53_DATA, LESSON_54_DATA } from './a1Unit9';
 
 export interface A1Unit {
   id: string;
@@ -1478,6 +1479,21 @@ export const A1_UNITS: A1Unit[] = [
       LESSON_6_DATA,
       LESSON_8_DATA,
       LESSON_46_DATA,
+    ],
+  },
+  {
+    id: 'unit_9',
+    number: 9,
+    title: 'Bank va kundalik xizmatlar',
+    subtitle: 'Bank boʻlimi, tarif, kommunal, dostavka, MFTS',
+    icon: '🏦',
+    lessons: [
+      LESSON_49_DATA,
+      LESSON_50_DATA,
+      LESSON_51_DATA,
+      LESSON_52_DATA,
+      LESSON_53_DATA,
+      LESSON_54_DATA,
     ],
   },
 ];
