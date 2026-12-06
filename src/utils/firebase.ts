@@ -12,6 +12,7 @@ import {
 import { getFirestore, doc, getDoc, setDoc } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { getUserLeague } from '../types/leaderboard';
+import type { ReviewCard } from './review';
 
 // Firebase is more than half of the app bundle, so this module is never imported directly:
 // everything goes through ./cloud, which loads it as a separate chunk on demand.
@@ -50,7 +51,11 @@ export interface UserCloudProfile {
   completedLessons: string[];
   xp: number;
   streakDays: number;
+  lastActiveDate?: string;
   hearts: number;
+  unlockedAchievements?: string[];
+  completedRoleplays?: string[];
+  reviewCards?: ReviewCard[];
   updatedAt?: any;
 }
 

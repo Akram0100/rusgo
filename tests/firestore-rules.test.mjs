@@ -73,6 +73,21 @@ describe('what the app really writes keeps working', () => {
   allowed('zero hearts', () => write(google('alice'), 'users/alice', profile('alice', { hearts: 0 })));
   allowed('a learner with no streak yet (0 days) and the 5 hearts of a fresh lesson attempt', () =>
     write(google('alice'), 'users/alice', profile('alice', { streakDays: 0, hearts: 5 })));
+  allowed('a profile with optional achievements, roleplays, lastActiveDate, and reviewCards (including dots)', () =>
+    write(
+      google('alice'),
+      'users/alice',
+      profile('alice', {
+        lastActiveDate: '2026-12-06',
+        unlockedAchievements: ['first_step', 'streak_3'],
+        completedRoleplays: ['cafe', 'police_docs'],
+        reviewCards: [
+          { term: 'Меня зовут...', translation: 'Mening ismim...', audio_text: 'Меня зовут Али.', box: 2, due: '2026-12-10' },
+        ],
+      }),
+    ));
+  allowed('empty lastActiveDate string', () =>
+    write(google('alice'), 'users/alice', profile('alice', { lastActiveDate: '' })));
 });
 
 describe('optional and unusual but legitimate payloads', () => {
@@ -127,6 +142,22 @@ describe('malformed profile data', () => {
     await seed('users/alice', profile('alice', { xp: 500 }));
     await write(google('alice'), 'users/alice', profile('alice', { xp: 40 }));
   });
+  denied('invalid lastActiveDate format', () =>
+    write(google('alice'), 'users/alice', profile('alice', { lastActiveDate: 'tomorrow' })));
+  denied('reviewCards that is not a list', () =>
+    write(google('alice'), 'users/alice', profile('alice', { reviewCards: { bad: true } })));
+  denied('reviewCards with 1501 items', () =>
+    write(
+      google('alice'),
+      'users/alice',
+      profile('alice', { reviewCards: Array.from({ length: 1501 }, (_, i) => ({ term: `w${i}` })) }),
+    ));
+  denied('unlockedAchievements with 101 items', () =>
+    write(
+      google('alice'),
+      'users/alice',
+      profile('alice', { unlockedAchievements: Array.from({ length: 101 }, (_, i) => `a${i}`) }),
+    ));
 });
 
 describe('leaderboard', () => {

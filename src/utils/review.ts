@@ -96,6 +96,25 @@ export const buildReviewSession = (due: ReviewCard[], pool: ReviewWord[]): Revie
     return { card, kind, answer, options: shuffle([answer, ...wrong]) };
   });
 
+/** Turns the deck into a list for cloud storage (avoids Firestore map-key issues on phrases with dots). */
+export const serializeReviewDeck = (deck: ReviewDeck): ReviewCard[] => Object.values(deck);
+
+/** Merges local and cloud review decks without mutating either, keeping the further-along card per term. */
+export const mergeReviewDecks = (local: ReviewDeck, cloud: ReviewDeck): ReviewDeck => {
+  const merged: ReviewDeck = { ...local };
+  for (const [term, cloudCard] of Object.entries(cloud)) {
+    const localCard = merged[term];
+    if (
+      !localCard ||
+      cloudCard.due > localCard.due ||
+      (cloudCard.due === localCard.due && cloudCard.box > localCard.box)
+    ) {
+      merged[term] = cloudCard;
+    }
+  }
+  return merged;
+};
+
 /** The deck as stored, without anything that is not a well-formed card (an older or damaged save). */
 export const parseReviewDeck = (raw: unknown): ReviewDeck => {
   const deck: ReviewDeck = {};

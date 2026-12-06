@@ -165,3 +165,58 @@ export const findNewAchievements = (stats: UserStats): Achievement[] =>
   getAchievementsWithProgress(stats).filter(
     (achievement) => achievement.isUnlocked && !stats.unlockedAchievements.includes(achievement.id)
   );
+
+export interface CloudStatsSnapshot {
+  xp?: unknown;
+  streakDays?: unknown;
+  lastActiveDate?: unknown;
+  completedLessons?: unknown;
+  completedRoleplays?: unknown;
+  unlockedAchievements?: unknown;
+}
+
+const VALID_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const nonNegInt = (value: unknown): number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0;
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.length > 0) : [];
+
+/**
+ * Merges local stats with a cloud profile snapshot without losing progress from either device:
+ * takes the higher XP, unions achievements and completed role-plays, picks the newer streak date,
+ * and expires an outdated streak against `today`.
+ */
+export const mergeCloudStats = (local: UserStats, cloud: CloudStatsSnapshot, today: string): UserStats => {
+  const cloudXp = nonNegInt(cloud.xp);
+  const cloudStreak = nonNegInt(cloud.streakDays);
+  const cloudDay = typeof cloud.lastActiveDate === 'string' && VALID_DAY.test(cloud.lastActiveDate) ? cloud.lastActiveDate : '';
+  const localDay = VALID_DAY.test(local.lastActiveDate) ? local.lastActiveDate : '';
+  const cloudCompletedCount = Array.isArray(cloud.completedLessons) ? cloud.completedLessons.length : 0;
+
+  let lastActiveDate = local.lastActiveDate;
+  let streakDays = local.streakDays;
+
+  if (cloudDay && (!localDay || cloudDay > localDay)) {
+    lastActiveDate = cloudDay;
+    streakDays = cloudStreak;
+  } else if (cloudDay && localDay && cloudDay === localDay) {
+    streakDays = Math.max(local.streakDays, cloudStreak);
+  } else if (!cloudDay) {
+    streakDays = Math.max(local.streakDays, cloudStreak);
+  }
+
+  return expireStreak(
+    {
+      ...local,
+      xp: Math.max(local.xp, cloudXp),
+      streakDays,
+      lastActiveDate,
+      completedLessonsCount: Math.max(local.completedLessonsCount, cloudCompletedCount),
+      completedRoleplays: Array.from(new Set([...local.completedRoleplays, ...stringList(cloud.completedRoleplays)])),
+      unlockedAchievements: Array.from(
+        new Set([...local.unlockedAchievements, ...stringList(cloud.unlockedAchievements)]),
+      ),
+    },
+    today,
+  );
+};

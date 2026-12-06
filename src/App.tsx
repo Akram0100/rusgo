@@ -35,13 +35,17 @@ import {
   gradeCard,
   lessonWords,
   loadReviewDeck,
+  mergeReviewDecks,
+  parseReviewDeck,
   saveReviewDeck,
+  serializeReviewDeck,
 } from './utils/review';
 import {
   daysBetween,
   findNewAchievements,
   getLocalDateString,
   loadUserStats,
+  mergeCloudStats,
   registerLessonDay,
   saveUserStats,
 } from './utils/gamification';
@@ -97,6 +101,8 @@ export default function App() {
 
   // User Authentication & Cloud Sync
   const [user, setUser] = useState<any | null>(null);
+  // Only push changes back to Firestore after the user's cloud profile has been loaded and merged
+  const [syncedUid, setSyncedUid] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
 
   // Gamburger darslar menyusi holati
@@ -141,41 +147,52 @@ export default function App() {
   // Listen to Firebase Auth state
   useEffect(() => {
     let cancelled = false;
+    let authAttempt = 0;
     let unsubscribe: (() => void) | undefined;
 
     // Firebase is a separate chunk: it starts loading right after the first render
     watchAuthState(async (currentUser) => {
+      const attempt = ++authAttempt;
       setUser(currentUser);
-      if (currentUser) {
-        // Load cloud profile
-        const profile = await loadUserProfile(currentUser.uid);
-        if (profile) {
-          if (profile.unlockedLessons?.length) {
-            setUnlockedLessons((prev) => {
-              const combined = Array.from(new Set([...prev, ...profile.unlockedLessons]));
-              localStorage.setItem('rusgo_unlocked_lessons', JSON.stringify(combined));
-              return combined;
-            });
-          }
-          if (profile.completedLessons?.length) {
-            setCompletedLessons((prev) => {
-              const combined = Array.from(new Set([...prev, ...profile.completedLessons]));
-              localStorage.setItem('rusgo_completed_lessons', JSON.stringify(combined));
-              return combined;
-            });
-          }
-          if (profile.currentLevel) {
-            setCurrentLevel(profile.currentLevel);
-          }
-          if (profile.xp) {
-            setStats((prev) => {
-              const next = { ...prev, xp: Math.max(prev.xp, profile.xp) };
-              saveUserStats(next);
-              return next;
-            });
-          }
+      if (!currentUser) {
+        setSyncedUid(null);
+        return;
+      }
+
+      // Load and merge cloud profile before allowing writes back to Firestore
+      const profile = await loadUserProfile(currentUser.uid);
+      if (cancelled || attempt !== authAttempt) return;
+
+      if (profile) {
+        if (profile.unlockedLessons?.length) {
+          setUnlockedLessons((prev) => {
+            const combined = Array.from(new Set([...prev, ...profile.unlockedLessons]));
+            localStorage.setItem('rusgo_unlocked_lessons', JSON.stringify(combined));
+            return combined;
+          });
+        }
+        if (profile.completedLessons?.length) {
+          setCompletedLessons((prev) => {
+            const combined = Array.from(new Set([...prev, ...profile.completedLessons]));
+            localStorage.setItem('rusgo_completed_lessons', JSON.stringify(combined));
+            return combined;
+          });
+        }
+        if (profile.currentLevel) {
+          setCurrentLevel(profile.currentLevel);
+        }
+        setStats((prev) => {
+          const next = mergeCloudStats(prev, profile, getLocalDateString());
+          saveUserStats(next);
+          return next;
+        });
+        if (profile.reviewCards) {
+          const cloudDeck = parseReviewDeck(profile.reviewCards);
+          setReviewDeck((prev) => mergeReviewDecks(prev, cloudDeck));
         }
       }
+
+      setSyncedUid(currentUser.uid);
     })
       .then((stop) => {
         if (cancelled) stop();
@@ -189,6 +206,42 @@ export default function App() {
     };
   }, []);
 
+  // Debounced full sync to Firestore (progress, streak, achievements, roleplays, and Leitner review deck)
+  useEffect(() => {
+    if (!user || syncedUid !== user.uid) return;
+    const timer = window.setTimeout(() => {
+      syncUserProfile({
+        uid: user.uid,
+        displayName: user.displayName || 'Oʻquvchi',
+        photoURL: user.photoURL || null,
+        email: user.email || null,
+        currentLevel,
+        unlockedLessons,
+        completedLessons,
+        xp: stats.xp,
+        streakDays: stats.streakDays,
+        lastActiveDate: stats.lastActiveDate,
+        hearts: MAX_HEARTS,
+        unlockedAchievements: stats.unlockedAchievements,
+        completedRoleplays: stats.completedRoleplays,
+        reviewCards: serializeReviewDeck(reviewDeck),
+      });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [
+    user,
+    syncedUid,
+    currentLevel,
+    unlockedLessons,
+    completedLessons,
+    stats.xp,
+    stats.streakDays,
+    stats.lastActiveDate,
+    stats.unlockedAchievements,
+    stats.completedRoleplays,
+    reviewDeck,
+  ]);
+
   const handleOpenSpeaking = (text: string) => {
     setSpeakingTargetText(text);
     setIsSpeakingModalOpen(true);
@@ -198,20 +251,6 @@ export default function App() {
     setStats((prev) => {
       const next = { ...prev, xp: prev.xp + amount };
       saveUserStats(next);
-      if (user) {
-        syncUserProfile({
-          uid: user.uid,
-          displayName: user.displayName || 'Oʻquvchi',
-          photoURL: user.photoURL || null,
-          email: user.email || null,
-          currentLevel,
-          unlockedLessons,
-          completedLessons,
-          xp: next.xp,
-          streakDays: next.streakDays,
-          hearts: MAX_HEARTS,
-        });
-      }
       return next;
     });
   };
@@ -497,23 +536,6 @@ export default function App() {
           }
         }
         localStorage.setItem('rusgo_unlocked_lessons', JSON.stringify(nextLessons));
-
-        // 3. Cloud Firestore sync
-        if (user) {
-          syncUserProfile({
-            uid: user.uid,
-            displayName: user.displayName || 'Oʻquvchi',
-            photoURL: user.photoURL || null,
-            email: user.email || null,
-            currentLevel,
-            unlockedLessons: nextLessons,
-            completedLessons: Array.from(new Set([...completedLessons, activeLessonId])),
-            xp: stats.xp + lessonXp,
-            streakDays: registerLessonDay(stats, today).streakDays,
-            hearts,
-          });
-        }
-
         return nextLessons;
       });
 
@@ -539,10 +561,7 @@ export default function App() {
     activeLessonId,
     activeLessonIndex,
     lessons,
-    user,
-    currentLevel,
     completedLessons,
-    stats,
     hearts,
     mistakesCount,
   ]);
@@ -671,6 +690,7 @@ export default function App() {
 
   const handleSignOut = async () => {
     await signOutUser();
+    setSyncedUid(null);
     setUser(null);
   };
 

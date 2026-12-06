@@ -23,6 +23,7 @@ import {
   getAchievementsWithProgress,
   getLocalDateString,
   loadUserStats,
+  mergeCloudStats,
   registerLessonDay,
   saveUserStats,
 } from '../src/utils/gamification';
@@ -49,8 +50,11 @@ import {
   dueCards,
   gradeCard,
   lessonWords,
+  mergeReviewDecks,
   parseReviewDeck,
+  serializeReviewDeck,
   type ReviewCard,
+  type ReviewDeck,
 } from '../src/utils/review';
 import { collectAudioTexts } from '../src/utils/audioTexts';
 import type { Exercise, LearnWordExercise, MultipleChoiceExercise, TypeWordExercise } from '../src/types/lesson';
@@ -1151,5 +1155,75 @@ describe('A1 units and roadmap unlocking (src/utils/units.ts)', () => {
       grouped.extraLessons.map((l) => l.lesson_id),
       ['ai_custom_test'],
     );
+  });
+});
+
+describe('cloud sync merge helpers (review.ts & gamification.ts)', () => {
+  it('serializeReviewDeck and parseReviewDeck round-trip arrays including terms with dots', () => {
+    const deck: ReviewDeck = {
+      'Меня зовут...': { term: 'Меня зовут...', translation: 'Mening ismim...', audio_text: 'Меня зовут Али.', box: 2, due: '2026-12-10' },
+      'Спасибо': { term: 'Спасибо', translation: 'Rahmat', audio_text: 'Спасибо', box: 0, due: '2026-12-07' },
+    };
+    const serialized = serializeReviewDeck(deck);
+    assert.ok(Array.isArray(serialized));
+    assert.deepEqual(parseReviewDeck(serialized), deck);
+  });
+
+  it('mergeReviewDecks unions cards, prefers later due date or higher box on equal due, and leaves inputs untouched', () => {
+    const local: ReviewDeck = {
+      'Привет': { term: 'Привет', translation: 'Salom', audio_text: 'Привет', box: 1, due: '2026-12-08' },
+      'Пока': { term: 'Пока', translation: 'Xayr', audio_text: 'Пока', box: 1, due: '2026-12-08' },
+      'Да': { term: 'Да', translation: 'Ha', audio_text: 'Да', box: 2, due: '2026-12-09' },
+    };
+    const cloud: ReviewDeck = {
+      'Привет': { term: 'Привет', translation: 'Salom', audio_text: 'Привет', box: 2, due: '2026-12-10' },
+      'Пока': { term: 'Пока', translation: 'Xayr', audio_text: 'Пока', box: 3, due: '2026-12-08' },
+      'Нет': { term: 'Нет', translation: 'Yoʻq', audio_text: 'Нет', box: 0, due: '2026-12-07' },
+    };
+    const localBefore = JSON.stringify(local);
+    const merged = mergeReviewDecks(local, cloud);
+    assert.equal(JSON.stringify(local), localBefore);
+    assert.equal(merged['Привет'].due, '2026-12-10');
+    assert.equal(merged['Пока'].box, 3);
+    assert.equal(merged['Да'].due, '2026-12-09');
+    assert.equal(merged['Нет'].translation, 'Yoʻq');
+  });
+
+  it('mergeCloudStats takes max XP, unions achievements and roleplays, picks newer streak date, and expires stale streaks', () => {
+    const local = makeStats({
+      xp: 120,
+      streakDays: 2,
+      lastActiveDate: '2026-12-04',
+      completedLessonsCount: 2,
+      completedRoleplays: ['cafe'],
+      unlockedAchievements: ['first_step'],
+    });
+    const merged = mergeCloudStats(
+      local,
+      {
+        xp: 350,
+        streakDays: 5,
+        lastActiveDate: '2026-12-06',
+        completedLessons: ['a1_lesson_01', 'a1_lesson_02', 'a1_lesson_03'],
+        completedRoleplays: ['police_docs'],
+        unlockedAchievements: ['streak_3'],
+      },
+      '2026-12-06',
+    );
+    assert.equal(merged.xp, 350);
+    assert.equal(merged.streakDays, 5);
+    assert.equal(merged.lastActiveDate, '2026-12-06');
+    assert.equal(merged.completedLessonsCount, 3);
+    assert.deepEqual(merged.completedRoleplays.sort(), ['cafe', 'police_docs']);
+    assert.deepEqual(merged.unlockedAchievements.sort(), ['first_step', 'streak_3']);
+
+    // If cloud streak date is older than yesterday, it resets to 0
+    const expired = mergeCloudStats(
+      makeStats({ xp: 40, streakDays: 0, lastActiveDate: '' }),
+      { xp: 200, streakDays: 4, lastActiveDate: '2026-12-01' },
+      '2026-12-06',
+    );
+    assert.equal(expired.streakDays, 0);
+    assert.equal(expired.lastActiveDate, '2026-12-01');
   });
 });

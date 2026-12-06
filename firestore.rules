@@ -36,7 +36,8 @@ service cloud.firestore {
     match /users/{userId} {
       function isValidProfile(data) {
         return data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'currentLevel',
-                                    'unlockedLessons', 'completedLessons', 'xp', 'streakDays', 'hearts', 'updatedAt'])
+                                    'unlockedLessons', 'completedLessons', 'xp', 'streakDays', 'hearts', 'updatedAt',
+                                    'lastActiveDate', 'unlockedAchievements', 'completedRoleplays', 'reviewCards'])
           && data.keys().hasAll(['uid', 'displayName', 'currentLevel', 'unlockedLessons',
                                  'completedLessons', 'xp', 'streakDays'])
           && data.uid == userId
@@ -49,7 +50,12 @@ service cloud.firestore {
           && isCount(data.xp, 10000000)
           && isCount(data.streakDays, 100000)
           && isCount(data.get('hearts', 0), 10)
-          && isShortString(data.get('updatedAt', ''), 40);
+          && isShortString(data.get('updatedAt', ''), 40)
+          && data.get('lastActiveDate', '') is string && data.get('lastActiveDate', '').size() <= 20
+          && (data.get('lastActiveDate', '') == '' || data.get('lastActiveDate', '').matches('^\\d{4}-\\d{2}-\\d{2}$'))
+          && data.get('unlockedAchievements', []) is list && data.get('unlockedAchievements', []).size() <= 100
+          && data.get('completedRoleplays', []) is list && data.get('completedRoleplays', []).size() <= 100
+          && data.get('reviewCards', []) is list && data.get('reviewCards', []).size() <= 1500;
       }
 
       allow read: if isOwner(userId);
