@@ -14,6 +14,12 @@ import {
 import { shuffle, withShuffledChoices } from '../src/utils/shuffle';
 import { sanitizeGeneratedLesson } from '../src/utils/validateLesson';
 import { SCENARIOS } from '../src/data/roleplay';
+import {
+  ALPHABET_GROUPS,
+  ALPHABET_QUIZ,
+  ALL_ALPHABET_LETTERS,
+  READING_RULES,
+} from '../src/data/alphabet';
 import { afterCorrectAnswer } from '../src/utils/roleplay';
 import {
   ACHIEVEMENTS_LIST,
@@ -1225,5 +1231,65 @@ describe('cloud sync merge helpers (review.ts & gamification.ts)', () => {
     );
     assert.equal(expired.streakDays, 0);
     assert.equal(expired.lastActiveDate, '2026-12-01');
+  });
+});
+
+describe('Kirill alifbosi va oʻqish qoidalari (src/data/alphabet.ts)', () => {
+  it('covers all 33 Russian alphabet letters once each across the 5 groups', () => {
+    const expected = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'.split('').sort();
+    assert.deepEqual(
+      ALPHABET_GROUPS.map((g) => g.letters.length),
+      [5, 7, 10, 5, 6],
+    );
+    assert.equal(ALL_ALPHABET_LETTERS.length, 33);
+    assert.deepEqual(
+      ALL_ALPHABET_LETTERS.map((l) => l.upper).sort(),
+      expected,
+    );
+    assert.deepEqual(
+      ALL_ALPHABET_LETTERS.map((l) => l.lower).sort(),
+      expected.map((ch) => ch.toLowerCase()).sort(),
+    );
+    for (const letter of ALL_ALPHABET_LETTERS) {
+      assert.equal(letter.lower, letter.upper.toLowerCase(), letter.upper);
+      assert.ok(letter.latinApprox.trim().length > 0, letter.upper);
+      assert.ok(letter.tip.trim().length > 0, letter.upper);
+      assert.ok(/[А-Яа-яЁё]/.test(letter.exampleRu), letter.upper);
+      assert.ok(letter.examplePron.trim().length > 0, letter.upper);
+      assert.ok(letter.exampleUz.trim().length > 0, letter.upper);
+      assert.ok(/[А-Яа-яЁё]/.test(letter.audioText), letter.upper);
+    }
+  });
+
+  it('has 5 reading rules with at least 2 Cyrillic examples each', () => {
+    assert.equal(READING_RULES.length, 5);
+    for (const rule of READING_RULES) {
+      assert.ok(rule.title.trim().length > 0, rule.id);
+      assert.ok(rule.summary.trim().length > 0, rule.id);
+      assert.ok(rule.examples.length >= 2, rule.id);
+      for (const ex of rule.examples) {
+        assert.ok(/[А-Яа-яЁё]/.test(ex.ru), `${rule.id}: ${ex.ru}`);
+        assert.ok(ex.pron.trim().length > 0, `${rule.id}: ${ex.ru}`);
+        assert.ok(ex.uz.trim().length > 0, `${rule.id}: ${ex.ru}`);
+        assert.ok(/[А-Яа-яЁё]/.test(ex.audioText), `${rule.id}: ${ex.ru}`);
+      }
+    }
+  });
+
+  it('has 12 reading quiz questions (6 letters, 6 words) with 4 unique options and valid answers', () => {
+    assert.equal(ALPHABET_QUIZ.length, 12);
+    assert.equal(ALPHABET_QUIZ.filter((q) => q.kind === 'letter').length, 6);
+    assert.equal(ALPHABET_QUIZ.filter((q) => q.kind === 'word').length, 6);
+    for (const q of ALPHABET_QUIZ) {
+      assert.ok(q.promptUz.trim().length > 0, q.id);
+      assert.ok(q.displayRu.trim().length > 0, q.id);
+      assert.equal(q.options.length, 4, q.id);
+      assert.equal(new Set(q.options).size, 4, q.id);
+      assert.ok(q.options.includes(q.correctAnswer), q.id);
+      assert.ok(q.explanationUz.trim().length > 0, q.id);
+      if (q.audioText) {
+        assert.ok(/[А-Яа-яЁё]/.test(q.audioText), q.id);
+      }
+    }
   });
 });

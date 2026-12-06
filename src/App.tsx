@@ -25,6 +25,7 @@ const SpeedMatchModal = lazy(() => import('./components/SpeedMatchModal').then((
 const RoleplayModal = lazy(() => import('./components/RoleplayModal').then((m) => ({ default: m.RoleplayModal })));
 const ReviewModal = lazy(() => import('./components/ReviewModal').then((m) => ({ default: m.ReviewModal })));
 const GrammarModal = lazy(() => import('./components/GrammarModal').then((m) => ({ default: m.GrammarModal })));
+const AlphabetModal = lazy(() => import('./components/AlphabetModal').then((m) => ({ default: m.AlphabetModal })));
 const LeaderboardModal = lazy(() => import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })));
 import {
   ReviewDeck,
@@ -142,6 +143,7 @@ export default function App() {
   const [isSpeedMatchOpen, setIsSpeedMatchOpen] = useState<boolean>(false);
   const [isRoleplayOpen, setIsRoleplayOpen] = useState<boolean>(false);
   const [isGrammarOpen, setIsGrammarOpen] = useState<boolean>(false);
+  const [isAlphabetOpen, setIsAlphabetOpen] = useState<boolean>(false);
   const [speakingTargetText, setSpeakingTargetText] = useState<string>('');
 
   // Spaced repetition: the words of finished lessons, each due again on its own day
@@ -771,6 +773,7 @@ export default function App() {
             onOpenSpeedMatch={() => setIsSpeedMatchOpen(true)}
             onOpenRoleplay={() => setIsRoleplayOpen(true)}
             onOpenGrammar={() => setIsGrammarOpen(true)}
+            onOpenAlphabet={() => setIsAlphabetOpen(true)}
             onOpenReview={handleOpenReview}
             reviewDueCount={dueReview.length}
             onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
@@ -863,6 +866,7 @@ export default function App() {
                 window.scrollTo({ top: 0 });
               }}
               onOpenAiModal={() => setIsAiModalOpen(true)}
+              onOpenAlphabet={() => setIsAlphabetOpen(true)}
             />
           </Suspense>
         ) : (
@@ -1014,6 +1018,16 @@ export default function App() {
           <GrammarModal
             isOpen={isGrammarOpen}
             onClose={() => setIsGrammarOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Cyrillic Alphabet & Reading Rules (0-dars) Modal */}
+      {isAlphabetOpen && (
+        <Suspense fallback={null}>
+          <AlphabetModal
+            isOpen={isAlphabetOpen}
+            onClose={() => setIsAlphabetOpen(false)}
           />
         </Suspense>
       )}

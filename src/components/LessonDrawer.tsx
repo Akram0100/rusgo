@@ -48,6 +48,7 @@ interface LessonDrawerProps {
   onOpenSpeedMatch: () => void;
   onOpenRoleplay: () => void;
   onOpenGrammar: () => void;
+  onOpenAlphabet?: () => void;
   onOpenReview?: () => void;
   reviewDueCount?: number; // words due for review today
   onOpenLeaderboard?: () => void;
@@ -78,6 +79,7 @@ export const LessonDrawer: React.FC<LessonDrawerProps> = ({
   onOpenSpeedMatch,
   onOpenRoleplay,
   onOpenGrammar,
+  onOpenAlphabet,
   onOpenReview,
   reviewDueCount = 0,
   onOpenLeaderboard,
@@ -561,6 +563,26 @@ export const LessonDrawer: React.FC<LessonDrawerProps> = ({
                   </div>
                 </button>
               </div>
+
+              {onOpenAlphabet && (
+                <button
+                  onClick={() => {
+                    onClose();
+                    onOpenAlphabet();
+                  }}
+                  className="w-full mt-2 flex items-center gap-2.5 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/70 text-emerald-950 transition-colors cursor-pointer text-left"
+                >
+                  <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center shrink-0">
+                    Аа
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-bold">Alifbo va oʻqish (0-dars)</div>
+                    <div className="text-[11px] text-emerald-700/80">
+                      33 ta kirill harfi, qoidalar va mini-test
+                    </div>
+                  </div>
+                </button>
+              )}
 
               <button
                 onClick={() => {

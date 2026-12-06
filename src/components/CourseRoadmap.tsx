@@ -14,6 +14,7 @@ interface CourseRoadmapProps {
   onSelectLesson: (lessonId: string) => void;
   onBackToLesson: () => void;
   onOpenAiModal: () => void;
+  onOpenAlphabet?: () => void;
 }
 
 export const CourseRoadmap: React.FC<CourseRoadmapProps> = ({
@@ -26,6 +27,7 @@ export const CourseRoadmap: React.FC<CourseRoadmapProps> = ({
   onSelectLesson,
   onBackToLesson,
   onOpenAiModal,
+  onOpenAlphabet,
 }) => {
   const filteredLessons = lessons.filter(
     (l) => (l.level || 'A1').toUpperCase() === currentLevel.toUpperCase(),
@@ -176,6 +178,39 @@ export const CourseRoadmap: React.FC<CourseRoadmapProps> = ({
       {/* A1 Priority Quick-Jump Strip + 8 Units */}
       {currentLevel === 'A1' ? (
         <>
+          {onOpenAlphabet && (
+            <section className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-900 rounded-3xl p-4 sm:p-5 text-white shadow-xs flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center font-black text-lg shrink-0">
+                  Аа
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black uppercase">
+                      0-dars
+                    </span>
+                    <span className="text-xs text-emerald-200 font-bold">
+                      Yangi boshlovchilar uchun
+                    </span>
+                  </div>
+                  <h2 className="text-sm sm:text-base font-black text-white mt-0.5">
+                    Kirill alifbosi va oʻqish qoidalari
+                  </h2>
+                  <p className="text-xs text-slate-300">
+                    33 ta rus harfi, chalgʻituvchi harflar (В, Н, Р, С, У, Х) va 12 savollik mashq
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={onOpenAlphabet}
+                className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm transition-colors cursor-pointer shrink-0"
+              >
+                Ochish
+              </button>
+            </section>
+          )}
+
           <section className="bg-gradient-to-br from-emerald-50 via-teal-50/70 to-white rounded-3xl border border-emerald-200 p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
