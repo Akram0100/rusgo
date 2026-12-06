@@ -1,0 +1,167 @@
+name: Daily Audio Generation
+
+on:
+  schedule:
+    # Runs daily at 08:15 UTC (13:15 Tashkent time), shortly after Google's Pacific-midnight quota reset
+    - cron: '15 8 * * *'
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Maksimal yaratiladigan iboralar soni (0 = kunlik limitgacha hammasi)'
+        required: false
+        default: '0'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-audio
+  cancel-in-progress: false
+
+jobs:
+  generate-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check current audio coverage
+        id: status
+        shell: bash
+        run: |
+          npx tsx -e "
+            import fs from 'node:fs';
+            import path from 'node:path';
+            import { collectAudioTextsInLessonOrder } from './src/utils/audioTexts';
+            const texts = collectAudioTextsInLessonOrder();
+            let files: Record<string, string> = {};
+            try {
+              const data = JSON.parse(fs.readFileSync('public/audio/manifest.json', 'utf8'));
+              files = data.files ?? {};
+            } catch {}
+            const covered = texts.filter((t) => files[t] && fs.existsSync(path.join('public/audio', files[t]))).length;
+            console.log(\`Audio coverage before run: \${covered}/\${texts.length}\`);
+            const out = process.env.GITHUB_OUTPUT;
+            if (out) {
+              fs.appendFileSync(out, \`before_covered=\${covered}\n\`);
+              fs.appendFileSync(out, \`total_phrases=\${texts.length}\n\`);
+              fs.appendFileSync(out, \`already_complete=\${covered === texts.length ? 'true' : 'false'}\n\`);
+            }
+          "
+
+      - name: Note completion when all phrases already have MP3s
+        if: steps.status.outputs.already_complete == 'true'
+        run: |
+          echo "All ${{ steps.status.outputs.total_phrases }} phrases already have MP3 files. Nothing to generate." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate missing MP3 files
+        id: generate
+        if: steps.status.outputs.already_complete != 'true'
+        shell: bash
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+          GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
+          GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
+          GEMINI_API_KEY_7: ${{ secrets.GEMINI_API_KEY_7 }}
+          GEMINI_API_KEY_8: ${{ secrets.GEMINI_API_KEY_8 }}
+          GEMINI_API_KEY_9: ${{ secrets.GEMINI_API_KEY_9 }}
+          GEMINI_API_KEY_10: ${{ secrets.GEMINI_API_KEY_10 }}
+          GEMINI_API_KEY_11: ${{ secrets.GEMINI_API_KEY_11 }}
+          GEMINI_API_KEY_12: ${{ secrets.GEMINI_API_KEY_12 }}
+          GEMINI_API_KEY_13: ${{ secrets.GEMINI_API_KEY_13 }}
+          GEMINI_API_KEY_14: ${{ secrets.GEMINI_API_KEY_14 }}
+          GEMINI_API_KEY_15: ${{ secrets.GEMINI_API_KEY_15 }}
+        run: |
+          has_key=false
+          for name in GEMINI_API_KEY GEMINI_API_KEY_2 GEMINI_API_KEY_3 GEMINI_API_KEY_4 GEMINI_API_KEY_5 GEMINI_API_KEY_6 GEMINI_API_KEY_7 GEMINI_API_KEY_8 GEMINI_API_KEY_9 GEMINI_API_KEY_10 GEMINI_API_KEY_11 GEMINI_API_KEY_12 GEMINI_API_KEY_13 GEMINI_API_KEY_14 GEMINI_API_KEY_15; do
+            if [ -n "${!name}" ]; then
+              has_key=true
+              break
+            fi
+          done
+          if [ "$has_key" != "true" ]; then
+            echo "::error::Kamida bitta GEMINI_API_KEY GitHub Actions Secrets ga qo'shilishi shart."
+            exit 1
+          fi
+
+          limit="${{ github.event.inputs.limit || '0' }}"
+          extra_args=""
+          if [ "$limit" != "0" ] && [ -n "$limit" ]; then
+            extra_args="--limit=$limit"
+          fi
+
+          set +e
+          npm run audio:generate -- $extra_args
+          gen_exit=$?
+          set -e
+
+          if [ -n "$(git status --porcelain public/audio)" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "gen_exit=$gen_exit" >> "$GITHUB_OUTPUT"
+
+      - name: Verify audio integrity and tests
+        if: steps.generate.outputs.has_changes == 'true'
+        run: npm run test:logic
+
+      - name: Commit and push public/audio
+        if: steps.generate.outputs.has_changes == 'true'
+        shell: bash
+        run: |
+          after_info=$(npx tsx -e "
+            import fs from 'node:fs';
+            import path from 'node:path';
+            import { collectAudioTextsInLessonOrder } from './src/utils/audioTexts';
+            const texts = collectAudioTextsInLessonOrder();
+            const data = JSON.parse(fs.readFileSync('public/audio/manifest.json', 'utf8'));
+            const files = data.files ?? {};
+            const covered = texts.filter((t) => files[t] && fs.existsSync(path.join('public/audio', files[t]))).length;
+            console.log(covered + '/' + texts.length);
+          ")
+          after_covered="${after_info%%/*}"
+          total_phrases="${after_info##*/}"
+          before_covered="${{ steps.status.outputs.before_covered }}"
+          added=$((after_covered - before_covered))
+
+          if [ "$added" -gt 0 ]; then
+            commit_msg="Generate +${added} lesson audio MP3s (${after_covered}/${total_phrases})"
+          else
+            commit_msg="Update lesson audio MP3s (${after_covered}/${total_phrases})"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/audio
+          git commit -m "$commit_msg"
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+          {
+            echo "### Daily Audio Generation"
+            echo "- Yangi qoʻshilgan: +${added} MP3"
+            echo "- Jami holat: ${after_covered} / ${total_phrases}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail when generation aborted with zero saved audio
+        if: steps.status.outputs.already_complete != 'true' && steps.generate.outputs.has_changes != 'true' && steps.generate.outputs.gen_exit != '0'
+        run: |
+          echo "Audio generation stopped with exit code ${{ steps.generate.outputs.gen_exit }} and saved 0 new files (check Gemini API keys/quotas in repository Secrets)." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
