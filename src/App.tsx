@@ -1,30 +1,31 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { INITIAL_LESSONS } from './data/lessons';
+import { useState, useEffect, useCallback, useMemo, Suspense, lazy } from 'react';
+import { LESSON_1_DATA } from './data/lesson1';
 import { Exercise, LessonPackage } from './types/lesson';
 import { addRetry, buildDuolingoProgression, lessonStepsDone } from './utils/duolingoFlow';
 import { LessonHeader } from './components/LessonHeader';
-import { LessonDrawer } from './components/LessonDrawer';
-import { AuthModal } from './components/AuthModal';
 import { ExerciseRenderer } from './components/ExerciseRenderer';
 import { FeedbackBanner } from './components/FeedbackBanner';
-import { JsonViewer } from './components/JsonViewer';
-import { CompletionModal } from './components/CompletionModal';
-import { VocabularyModal } from './components/VocabularyModal';
-import { AiLessonModal } from './components/AiLessonModal';
-import { SpeakingModal } from './components/SpeakingModal';
-import { FlashcardsModal } from './components/FlashcardsModal';
-import { AchievementsModal } from './components/AchievementsModal';
-import { SpeedMatchModal } from './components/SpeedMatchModal';
-import { RoleplayModal } from './components/RoleplayModal';
 import { DailyGoalToast } from './components/DailyGoalToast';
-import { GrammarModal } from './components/GrammarModal';
-import { LeaderboardModal } from './components/LeaderboardModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OutOfHearts } from './components/OutOfHearts';
 import { AchievementToast } from './components/AchievementToast';
-import { ReviewModal, ReviewReminder } from './components/ReviewModal';
-import { CourseRoadmap } from './components/CourseRoadmap';
-import { isLessonUnlocked } from './utils/units';
+import { ReviewReminder } from './components/ReviewReminder';
+
+const LessonDrawer = lazy(() => import('./components/LessonDrawer').then((m) => ({ default: m.LessonDrawer })));
+const CourseRoadmap = lazy(() => import('./components/CourseRoadmap').then((m) => ({ default: m.CourseRoadmap })));
+const JsonViewer = lazy(() => import('./components/JsonViewer').then((m) => ({ default: m.JsonViewer })));
+const CompletionModal = lazy(() => import('./components/CompletionModal').then((m) => ({ default: m.CompletionModal })));
+const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
+const VocabularyModal = lazy(() => import('./components/VocabularyModal').then((m) => ({ default: m.VocabularyModal })));
+const AiLessonModal = lazy(() => import('./components/AiLessonModal').then((m) => ({ default: m.AiLessonModal })));
+const SpeakingModal = lazy(() => import('./components/SpeakingModal').then((m) => ({ default: m.SpeakingModal })));
+const FlashcardsModal = lazy(() => import('./components/FlashcardsModal').then((m) => ({ default: m.FlashcardsModal })));
+const AchievementsModal = lazy(() => import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal })));
+const SpeedMatchModal = lazy(() => import('./components/SpeedMatchModal').then((m) => ({ default: m.SpeedMatchModal })));
+const RoleplayModal = lazy(() => import('./components/RoleplayModal').then((m) => ({ default: m.RoleplayModal })));
+const ReviewModal = lazy(() => import('./components/ReviewModal').then((m) => ({ default: m.ReviewModal })));
+const GrammarModal = lazy(() => import('./components/GrammarModal').then((m) => ({ default: m.GrammarModal })));
+const LeaderboardModal = lazy(() => import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })));
 import {
   ReviewDeck,
   ReviewQuestion,
@@ -75,9 +76,27 @@ const toLevel = (value?: string): 'A1' | 'A2' | 'B1' | null => {
 };
 
 export default function App() {
-  const [lessons, setLessons] = useState<LessonPackage[]>(INITIAL_LESSONS);
-  const [activeLessonId, setActiveLessonId] = useState<string>(INITIAL_LESSONS[0].lesson_id);
+  const [lessons, setLessons] = useState<LessonPackage[]>([LESSON_1_DATA]);
+  const [activeLessonId, setActiveLessonId] = useState<string>(LESSON_1_DATA.lesson_id);
   const [activeTab, setActiveTab] = useState<'trainer' | 'path' | 'json'>('trainer');
+
+  // Load the remaining 52 built-in lessons in a separate chunk right after the first render
+  useEffect(() => {
+    let cancelled = false;
+    import('./data/lessons')
+      .then(({ INITIAL_LESSONS }) => {
+        if (cancelled) return;
+        setLessons((prev) => {
+          const builtInIds = new Set(INITIAL_LESSONS.map((l) => l.lesson_id));
+          const extra = prev.filter((l) => !builtInIds.has(l.lesson_id));
+          return [...INITIAL_LESSONS, ...extra];
+        });
+      })
+      .catch((error) => console.error('Could not load lesson catalog:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // CEFR Level State (A1 / A2 / B1)
   const [currentLevel, setCurrentLevel] = useState<'A1' | 'A2' | 'B1'>('A1');
@@ -371,7 +390,7 @@ export default function App() {
     if (levelLessons.length > 0) {
       // Find first unlocked or default to first
       const target =
-        levelLessons.find((l) => isLessonUnlocked(l.lesson_id, unlockedLessons)) || levelLessons[0];
+        levelLessons.find((l) => unlockedLessons.includes(l.lesson_id)) || levelLessons[0];
 
       // Auto-unlock first lesson of that level if reached
       if (!unlockedLessons.includes(levelLessons[0].lesson_id)) {
@@ -729,38 +748,42 @@ export default function App() {
       />
 
       {/* Gamburger Darslar Menyusi (Side Drawer with Level Switcher & Progressive Lock) */}
-      <LessonDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        lessons={lessons}
-        activeLessonId={activeLessonId}
-        onSelectLesson={handleSelectLesson}
-        streakDays={stats.streakDays}
-        xp={stats.xp}
-        currentLevel={currentLevel}
-        onSelectLevel={handleSelectLevel}
-        unlockedLessons={unlockedLessons}
-        completedLessons={completedLessons}
-        user={user}
-        onOpenAuth={() => setIsAuthModalOpen(true)}
-        onSignOut={handleSignOut}
-        onOpenAiModal={() => setIsAiModalOpen(true)}
-        onOpenVocabulary={() => setIsVocabularyOpen(true)}
-        onOpenFlashcards={() => setIsFlashcardsOpen(true)}
-        onOpenSpeedMatch={() => setIsSpeedMatchOpen(true)}
-        onOpenRoleplay={() => setIsRoleplayOpen(true)}
-        onOpenGrammar={() => setIsGrammarOpen(true)}
-        onOpenReview={handleOpenReview}
-        reviewDueCount={dueReview.length}
-        onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
-        onResetLesson={handleResetLesson}
-        onToggleJson={() => setActiveTab(activeTab === 'json' ? 'trainer' : 'json')}
-        onOpenRoadmap={() => {
-          setActiveTab('path');
-          window.scrollTo({ top: 0 });
-        }}
-        activeTab={activeTab}
-      />
+      {isDrawerOpen && (
+        <Suspense fallback={null}>
+          <LessonDrawer
+            isOpen={isDrawerOpen}
+            onClose={() => setIsDrawerOpen(false)}
+            lessons={lessons}
+            activeLessonId={activeLessonId}
+            onSelectLesson={handleSelectLesson}
+            streakDays={stats.streakDays}
+            xp={stats.xp}
+            currentLevel={currentLevel}
+            onSelectLevel={handleSelectLevel}
+            unlockedLessons={unlockedLessons}
+            completedLessons={completedLessons}
+            user={user}
+            onOpenAuth={() => setIsAuthModalOpen(true)}
+            onSignOut={handleSignOut}
+            onOpenAiModal={() => setIsAiModalOpen(true)}
+            onOpenVocabulary={() => setIsVocabularyOpen(true)}
+            onOpenFlashcards={() => setIsFlashcardsOpen(true)}
+            onOpenSpeedMatch={() => setIsSpeedMatchOpen(true)}
+            onOpenRoleplay={() => setIsRoleplayOpen(true)}
+            onOpenGrammar={() => setIsGrammarOpen(true)}
+            onOpenReview={handleOpenReview}
+            reviewDueCount={dueReview.length}
+            onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
+            onResetLesson={handleResetLesson}
+            onToggleJson={() => setActiveTab(activeTab === 'json' ? 'trainer' : 'json')}
+            onOpenRoadmap={() => {
+              setActiveTab('path');
+              window.scrollTo({ top: 0 });
+            }}
+            activeTab={activeTab}
+          />
+        </Suspense>
+      )}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8 pb-32">
@@ -786,16 +809,18 @@ export default function App() {
         )}
         {activeTab === 'trainer' ? (
           isCompleted ? (
-            <CompletionModal
-              lessonData={activeLesson}
-              lessonNumber={activeLessonNumber}
-              xpEarned={lessonXpEarned}
-              mistakesCount={mistakesCount}
-              answeredSteps={lessonSteps.filter((step) => step.type !== 'learn_word').length}
-              onRestart={handleResetLesson}
-              onNextLesson={handleNextLesson}
-              hasNextLesson={activeLessonIndex + 1 < lessons.length}
-            />
+            <Suspense fallback={<div className="py-12 text-center text-sm font-semibold text-slate-400">Yuklanmoqda...</div>}>
+              <CompletionModal
+                lessonData={activeLesson}
+                lessonNumber={activeLessonNumber}
+                xpEarned={lessonXpEarned}
+                mistakesCount={mistakesCount}
+                answeredSteps={lessonSteps.filter((step) => step.type !== 'learn_word').length}
+                onRestart={handleResetLesson}
+                onNextLesson={handleNextLesson}
+                hasNextLesson={activeLessonIndex + 1 < lessons.length}
+              />
+            </Suspense>
           ) : isOutOfHearts ? (
             <OutOfHearts
               answered={stepsDone}
@@ -824,22 +849,26 @@ export default function App() {
             )
           )
         ) : activeTab === 'path' ? (
-          <CourseRoadmap
-            lessons={lessons}
-            activeLessonId={activeLessonId}
-            currentLevel={currentLevel}
-            unlockedLessons={unlockedLessons}
-            completedLessons={completedLessons}
-            onSelectLevel={handleSelectLevel}
-            onSelectLesson={handleSelectLesson}
-            onBackToLesson={() => {
-              setActiveTab('trainer');
-              window.scrollTo({ top: 0 });
-            }}
-            onOpenAiModal={() => setIsAiModalOpen(true)}
-          />
+          <Suspense fallback={<div className="py-12 text-center text-sm font-semibold text-slate-400">Yuklanmoqda...</div>}>
+            <CourseRoadmap
+              lessons={lessons}
+              activeLessonId={activeLessonId}
+              currentLevel={currentLevel}
+              unlockedLessons={unlockedLessons}
+              completedLessons={completedLessons}
+              onSelectLevel={handleSelectLevel}
+              onSelectLesson={handleSelectLesson}
+              onBackToLesson={() => {
+                setActiveTab('trainer');
+                window.scrollTo({ top: 0 });
+              }}
+              onOpenAiModal={() => setIsAiModalOpen(true)}
+            />
+          </Suspense>
         ) : (
-          <JsonViewer lessonData={activeLesson} />
+          <Suspense fallback={<div className="py-12 text-center text-sm font-semibold text-slate-400">Yuklanmoqda...</div>}>
+            <JsonViewer lessonData={activeLesson} />
+          </Suspense>
         )}
       </main>
 
@@ -861,108 +890,150 @@ export default function App() {
       )}
 
       {/* User Auth Modal (Google / guest) */}
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        onLoginSuccess={(signedUser) => {
-          setUser(signedUser);
-        }}
-      />
+      {isAuthModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={isAuthModalOpen}
+            onClose={() => setIsAuthModalOpen(false)}
+            onLoginSuccess={(signedUser) => {
+              setUser(signedUser);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Vocabulary Modal */}
-      <VocabularyModal
-        isOpen={isVocabularyOpen}
-        onClose={() => setIsVocabularyOpen(false)}
-        topic={activeLesson.topic}
-        vocabulary={activeLesson.vocabulary}
-        onOpenSpeaking={handleOpenSpeaking}
-      />
+      {isVocabularyOpen && (
+        <Suspense fallback={null}>
+          <VocabularyModal
+            isOpen={isVocabularyOpen}
+            onClose={() => setIsVocabularyOpen(false)}
+            topic={activeLesson.topic}
+            vocabulary={activeLesson.vocabulary}
+            onOpenSpeaking={handleOpenSpeaking}
+          />
+        </Suspense>
+      )}
 
       {/* AI Lesson Generator Modal */}
-      <AiLessonModal
-        isOpen={isAiModalOpen}
-        onClose={() => setIsAiModalOpen(false)}
-        onLessonGenerated={handleLessonGenerated}
-      />
+      {isAiModalOpen && (
+        <Suspense fallback={null}>
+          <AiLessonModal
+            isOpen={isAiModalOpen}
+            onClose={() => setIsAiModalOpen(false)}
+            onLessonGenerated={handleLessonGenerated}
+          />
+        </Suspense>
+      )}
 
       {/* Real-time Russian Speaking / Pronunciation Modal */}
-      <SpeakingModal
-        isOpen={isSpeakingModalOpen}
-        onClose={() => setIsSpeakingModalOpen(false)}
-        targetText={speakingTargetText}
-        onSuccess={handleSpeakingSuccess}
-        onAttempt={() => bumpCounter('speakingAttemptsCount')}
-      />
+      {isSpeakingModalOpen && (
+        <Suspense fallback={null}>
+          <SpeakingModal
+            isOpen={isSpeakingModalOpen}
+            onClose={() => setIsSpeakingModalOpen(false)}
+            targetText={speakingTargetText}
+            onSuccess={handleSpeakingSuccess}
+            onAttempt={() => bumpCounter('speakingAttemptsCount')}
+          />
+        </Suspense>
+      )}
 
       {/* 3D Flip Flashcards Modal for Vocabulary Practice */}
-      <FlashcardsModal
-        isOpen={isFlashcardsOpen}
-        onClose={() => setIsFlashcardsOpen(false)}
-        onMastered={() => bumpCounter('flashcardsMasteredCount')}
-        topic={activeLesson.topic}
-        vocabulary={activeLesson.vocabulary || []}
-        onOpenSpeaking={handleOpenSpeaking}
-      />
+      {isFlashcardsOpen && (
+        <Suspense fallback={null}>
+          <FlashcardsModal
+            isOpen={isFlashcardsOpen}
+            onClose={() => setIsFlashcardsOpen(false)}
+            onMastered={() => bumpCounter('flashcardsMasteredCount')}
+            topic={activeLesson.topic}
+            vocabulary={activeLesson.vocabulary || []}
+            onOpenSpeaking={handleOpenSpeaking}
+          />
+        </Suspense>
+      )}
 
       {/* Gamification Achievements and Stats Modal */}
-      <AchievementsModal
-        isOpen={isAchievementsOpen}
-        onClose={() => setIsAchievementsOpen(false)}
-        stats={stats}
-      />
+      {isAchievementsOpen && (
+        <Suspense fallback={null}>
+          <AchievementsModal
+            isOpen={isAchievementsOpen}
+            onClose={() => setIsAchievementsOpen(false)}
+            stats={stats}
+          />
+        </Suspense>
+      )}
 
       {/* Speed Match Mini-Game Modal */}
-      <SpeedMatchModal
-        isOpen={isSpeedMatchOpen}
-        onClose={() => setIsSpeedMatchOpen(false)}
-        topic={activeLesson.topic}
-        vocabulary={activeLesson.vocabulary || []}
-        allVocabulary={lessons.flatMap((l) => l.vocabulary || [])}
-        onAddXp={handleAddXp}
-      />
+      {isSpeedMatchOpen && (
+        <Suspense fallback={null}>
+          <SpeedMatchModal
+            isOpen={isSpeedMatchOpen}
+            onClose={() => setIsSpeedMatchOpen(false)}
+            topic={activeLesson.topic}
+            vocabulary={activeLesson.vocabulary || []}
+            allVocabulary={lessons.flatMap((l) => l.vocabulary || [])}
+            onAddXp={handleAddXp}
+          />
+        </Suspense>
+      )}
 
       {/* Real-life Roleplay Dialogue Simulator Modal */}
-      <RoleplayModal
-        isOpen={isRoleplayOpen}
-        onClose={() => setIsRoleplayOpen(false)}
-        onComplete={handleRoleplayComplete}
-        onOpenSpeaking={handleOpenSpeaking}
-      />
+      {isRoleplayOpen && (
+        <Suspense fallback={null}>
+          <RoleplayModal
+            isOpen={isRoleplayOpen}
+            onClose={() => setIsRoleplayOpen(false)}
+            onComplete={handleRoleplayComplete}
+            onOpenSpeaking={handleOpenSpeaking}
+          />
+        </Suspense>
+      )}
 
       {/* Spaced repetition: the review of learned words */}
       {isReviewOpen && (
-        <ReviewModal
-          key={reviewSessionId}
-          onClose={() => setIsReviewOpen(false)}
-          questions={reviewQuestions}
-          deckSize={deckCards.length}
-          nextDueInDays={nextDueInDays}
-          remainingToday={dueReview.length}
-          dueTomorrow={dueTomorrowCount}
-          onAnswer={handleReviewAnswer}
-          onFinish={handleReviewFinished}
-          onMore={handleOpenReview}
-        />
+        <Suspense fallback={null}>
+          <ReviewModal
+            key={reviewSessionId}
+            onClose={() => setIsReviewOpen(false)}
+            questions={reviewQuestions}
+            deckSize={deckCards.length}
+            nextDueInDays={nextDueInDays}
+            remainingToday={dueReview.length}
+            dueTomorrow={dueTomorrowCount}
+            onAnswer={handleReviewAnswer}
+            onFinish={handleReviewFinished}
+            onMore={handleOpenReview}
+          />
+        </Suspense>
       )}
 
       {/* Grammar Tips and Rules Modal */}
-      <GrammarModal
-        isOpen={isGrammarOpen}
-        onClose={() => setIsGrammarOpen(false)}
-      />
+      {isGrammarOpen && (
+        <Suspense fallback={null}>
+          <GrammarModal
+            isOpen={isGrammarOpen}
+            onClose={() => setIsGrammarOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Duolingo Weekly League Leaderboard Modal */}
-      <LeaderboardModal
-        isOpen={isLeaderboardOpen}
-        onClose={() => setIsLeaderboardOpen(false)}
-        userXp={stats.xp}
-        userStreak={stats.streakDays}
-        userName={user?.displayName || 'Siz (Oʻquvchi)'}
-        onStartLesson={() => {
-          setActiveTab('trainer');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
+      {isLeaderboardOpen && (
+        <Suspense fallback={null}>
+          <LeaderboardModal
+            isOpen={isLeaderboardOpen}
+            onClose={() => setIsLeaderboardOpen(false)}
+            userXp={stats.xp}
+            userStreak={stats.streakDays}
+            userName={user?.displayName || 'Siz (Oʻquvchi)'}
+            onStartLesson={() => {
+              setActiveTab('trainer');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Daily Goal Encouragement Toast Notification */}
       <DailyGoalToast
