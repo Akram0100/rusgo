@@ -1,7 +1,7 @@
 // Run with: npm run test:server
 //
-// Black-box tests for server.ts. The server runs as a child process and its upstream services (Gemini and
-// Google Translate TTS) are replaced by tests/server-mock-fetch.mjs, so nothing leaves the machine.
+// Black-box tests for server.ts. The server runs as a child process and its upstream Gemini service is
+// replaced by tests/server-mock-fetch.mjs, so nothing leaves the machine.
 // Every server gets its own temporary working directory: the .cache, dist and .env files it reads or writes
 // belong to the test, never to the project (your real .env.local is not touched).
 import { describe, it, before, after } from 'node:test';
@@ -24,7 +24,7 @@ const SERVER_ENV_VARS = [
   'GEMINI_API_KEY', 'K_SERVICE', 'TRUST_PROXY', 'PORT', 'NODE_ENV',
   'TTS_UPSTREAM_PER_MINUTE', 'TTS_UPSTREAM_GLOBAL_PER_MINUTE', 'LESSON_GENERATIONS_PER_10_MIN',
   'AUDIO_MEMORY_MAX_ENTRIES', 'AUDIO_DISK_MAX_ENTRIES',
-  'MOCK_TRANSLATE', 'MOCK_GEMINI_TTS', 'MOCK_LESSON_MODE', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER',
+  'MOCK_GEMINI_TTS', 'MOCK_LESSON_MODE', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER',
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -125,7 +125,7 @@ const diskClips = (workDir) => {
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.json')).length : 0;
 };
 
-describe('server (Gemini and Google Translate are mocked)', () => {
+describe('server (Gemini is mocked)', () => {
   describe('production mode without an API key', () => {
     let workDir;
     let server;
@@ -200,6 +200,13 @@ describe('server (Gemini and Google Translate are mocked)', () => {
       assert.ok((await oversized.text()).startsWith('{'));
     });
 
+    it('/api/tts returns 503 without calling upstream when GEMINI_API_KEY is missing', async () => {
+      const response = await tts(server, 'Привет');
+      assert.equal(response.status, 503);
+      assert.equal((await response.json()).error, 'GEMINI_API_KEY sozlanmagan');
+      assert.equal(server.calls().length, 0);
+    });
+
     it('the lesson endpoint validates input first (400) and only then reports a missing key (503)', async () => {
       for (const body of [{}, { topic: 42 }, { topic: '   ' }]) {
         assert.equal((await postJson(server, '/api/generate-lesson', body)).status, 400, JSON.stringify(body));
@@ -209,34 +216,34 @@ describe('server (Gemini and Google Translate are mocked)', () => {
   });
 
   describe('audio cache', () => {
-    it('first request uses the fallback voice, repeats come from memory, slow speed is its own entry, the voice is fixed', () =>
-      usingServer({ env: { NODE_ENV: 'production' } }, async (server) => {
+    it('first request uses Gemini TTS, repeats come from memory, slow speed is its own entry, the voice is fixed', () =>
+      usingServer({ env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key' } }, async (server) => {
         const first = await (await tts(server, 'Привет')).json();
-        assert.equal(first.model, 'google-translate-tts');
-        assert.equal(first.mimeType, 'audio/mpeg');
-        assert.equal(Buffer.from(first.audio, 'base64').toString(), 'FAKE-MP3');
+        assert.equal(first.model, 'gemini-3.8-flash-lite-tts');
+        assert.equal(first.mimeType, 'audio/wav');
+        assert.ok(Buffer.from(first.audio, 'base64').toString('ascii', 0, 4) === 'RIFF');
 
         const second = await (await tts(server, 'Привет')).json();
         assert.equal(second.cached, true);
         assert.equal(second.model, 'memory-cache');
 
         const slow = await (await tts(server, 'Привет', { rate: 0.7 })).json();
-        assert.equal(slow.model, 'google-translate-tts');
+        assert.equal(slow.model, 'gemini-3.8-flash-lite-tts');
 
         const otherVoice = await (await tts(server, 'Привет', { voice: 'Charon' })).json();
         assert.equal(otherVoice.cached, true);
-        assert.equal(upstreamCalls(server, 'translate'), 2);
+        assert.equal(upstreamCalls(server, 'gemini'), 2);
       }));
 
     it('after a restart the recording comes from the disk cache', async () => {
       const workDir = makeWorkDir();
       let server;
       try {
-        server = await startServer({ workDir, env: { NODE_ENV: 'production' } });
-        assert.equal((await (await tts(server, 'Привет')).json()).model, 'google-translate-tts');
+        server = await startServer({ workDir, env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key' } });
+        assert.equal((await (await tts(server, 'Привет')).json()).model, 'gemini-3.8-flash-lite-tts');
         await server.stop();
 
-        server = await startServer({ workDir, env: { NODE_ENV: 'production' } });
+        server = await startServer({ workDir, env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key' } });
         assert.equal((await (await tts(server, 'Привет')).json()).model, 'disk-cache');
         assert.equal(server.calls().length, 0);
       } finally {
@@ -247,7 +254,15 @@ describe('server (Gemini and Google Translate are mocked)', () => {
 
     it('memory and disk caches stay bounded; the oldest clips are regenerated', () =>
       usingServer(
-        { env: { NODE_ENV: 'production', TTS_UPSTREAM_PER_MINUTE: '100', AUDIO_MEMORY_MAX_ENTRIES: '3', AUDIO_DISK_MAX_ENTRIES: '4' } },
+        {
+          env: {
+            NODE_ENV: 'production',
+            GEMINI_API_KEY: 'test-key',
+            TTS_UPSTREAM_PER_MINUTE: '100',
+            AUDIO_MEMORY_MAX_ENTRIES: '3',
+            AUDIO_DISK_MAX_ENTRIES: '4',
+          },
+        },
         async (server, workDir) => {
           for (const phrase of ['Один', 'Два', 'Три', 'Четыре', 'Пять', 'Шесть']) {
             assert.equal((await tts(server, phrase)).status, 200);
@@ -257,7 +272,7 @@ describe('server (Gemini and Google Translate are mocked)', () => {
           assert.equal((await (await tts(server, 'Шесть')).json()).model, 'memory-cache');
           assert.equal((await (await tts(server, 'Три')).json()).model, 'disk-cache'); // out of memory, still on disk
           const before = server.calls().length;
-          assert.equal((await (await tts(server, 'Один')).json()).model, 'google-translate-tts'); // gone from both
+          assert.equal((await (await tts(server, 'Один')).json()).model, 'gemini-3.8-flash-lite-tts'); // gone from both
           assert.equal(server.calls().length, before + 1);
         },
       ));
@@ -265,7 +280,7 @@ describe('server (Gemini and Google Translate are mocked)', () => {
 
   describe('rate limits', () => {
     it('only cache misses count: 4th and 5th new phrase get 429, cached phrases are still served', () =>
-      usingServer({ env: { NODE_ENV: 'production', TTS_UPSTREAM_PER_MINUTE: '3' } }, async (server) => {
+      usingServer({ env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key', TTS_UPSTREAM_PER_MINUTE: '3' } }, async (server) => {
         const statuses = [];
         for (const phrase of ['Один', 'Два', 'Три', 'Четыре', 'Пять']) {
           const response = await tts(server, phrase);
@@ -276,7 +291,7 @@ describe('server (Gemini and Google Translate are mocked)', () => {
           }
         }
         assert.deepEqual(statuses, [200, 200, 200, 429, 429]);
-        assert.equal(upstreamCalls(server, 'translate'), 3, 'blocked requests must not reach upstream');
+        assert.equal(upstreamCalls(server, 'gemini'), 3, 'blocked requests must not reach upstream');
 
         const again = await tts(server, 'Один');
         assert.equal(again.status, 200);
@@ -293,23 +308,23 @@ describe('server (Gemini and Google Translate are mocked)', () => {
     };
 
     it('with TRUST_PROXY=1 visitors behind the proxy have separate budgets', () =>
-      usingServer({ env: { NODE_ENV: 'production', TTS_UPSTREAM_PER_MINUTE: '1', TRUST_PROXY: '1' } }, async (server) => {
+      usingServer({ env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key', TTS_UPSTREAM_PER_MINUTE: '1', TRUST_PROXY: '1' } }, async (server) => {
         assert.deepEqual(await budgetByVisitor(server), [200, 429, 200]);
       }));
 
     it('without TRUST_PROXY a spoofed X-Forwarded-For cannot dodge the limit', () =>
-      usingServer({ env: { NODE_ENV: 'production', TTS_UPSTREAM_PER_MINUTE: '1' } }, async (server) => {
+      usingServer({ env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key', TTS_UPSTREAM_PER_MINUTE: '1' } }, async (server) => {
         assert.deepEqual(await budgetByVisitor(server), [200, 429, 429]);
       }));
 
     it('on Cloud Run (K_SERVICE set) visitors get separate budgets without extra configuration', () =>
-      usingServer({ env: { NODE_ENV: 'production', TTS_UPSTREAM_PER_MINUTE: '1', K_SERVICE: 'rusgo' } }, async (server) => {
+      usingServer({ env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key', TTS_UPSTREAM_PER_MINUTE: '1', K_SERVICE: 'rusgo' } }, async (server) => {
         assert.deepEqual(await budgetByVisitor(server), [200, 429, 200]);
       }));
 
     it('TRUST_PROXY=0 switches the Cloud Run default off', () =>
       usingServer(
-        { env: { NODE_ENV: 'production', TTS_UPSTREAM_PER_MINUTE: '1', K_SERVICE: 'rusgo', TRUST_PROXY: '0' } },
+        { env: { NODE_ENV: 'production', GEMINI_API_KEY: 'test-key', TTS_UPSTREAM_PER_MINUTE: '1', K_SERVICE: 'rusgo', TRUST_PROXY: '0' } },
         async (server) => {
           assert.deepEqual(await budgetByVisitor(server), [200, 429, 429]);
         },
@@ -348,27 +363,33 @@ describe('server (Gemini and Google Translate are mocked)', () => {
         assert.equal(again.audio, result.audio);
       }));
 
-    it('a quota error falls back to the other voice and pauses Gemini for a minute', () =>
+    it('a quota error returns 503 and pauses Gemini for a minute without any fallback voice', () =>
       usingServer(withKey({ MOCK_GEMINI_TTS: 'quota' }), async (server) => {
-        assert.equal((await (await tts(server, 'Один')).json()).model, 'google-translate-tts');
-        assert.equal((await (await tts(server, 'Два')).json()).model, 'google-translate-tts');
+        const first = await tts(server, 'Один');
+        assert.equal(first.status, 503);
+        assert.equal(first.headers.get('retry-after'), '60');
+        const second = await tts(server, 'Два');
+        assert.equal(second.status, 503);
+        assert.equal(second.headers.get('retry-after'), '60');
         assert.equal(upstreamCalls(server, 'gemini'), 1);
+        assert.equal(upstreamCalls(server, 'translate'), 0);
         assert.ok(server.logs().includes('quota reached'), server.logs());
       }));
 
-    it('other Gemini errors are logged (they used to vanish) and do not start a pause', () =>
+    it('other Gemini errors are logged and return 500 without starting a pause', () =>
       usingServer(withKey({ MOCK_GEMINI_TTS: 'error' }), async (server) => {
-        assert.equal((await (await tts(server, 'Один')).json()).model, 'google-translate-tts');
-        assert.equal((await (await tts(server, 'Два')).json()).model, 'google-translate-tts');
+        assert.equal((await tts(server, 'Один')).status, 500);
+        assert.equal((await tts(server, 'Два')).status, 500);
         assert.equal(upstreamCalls(server, 'gemini'), 2);
+        assert.equal(upstreamCalls(server, 'translate'), 0);
         assert.ok(server.logs().includes('Gemini request failed'), server.logs());
       }));
 
-    it('no audio from Gemini and a failing fallback give a 500 and cache nothing', () =>
-      usingServer(withKey({ MOCK_GEMINI_TTS: 'empty', MOCK_TRANSLATE: 'fail' }), async (server, workDir) => {
+    it('no audio from Gemini gives a 500 and caches nothing', () =>
+      usingServer(withKey({ MOCK_GEMINI_TTS: 'empty' }), async (server, workDir) => {
         assert.equal((await tts(server, 'Один')).status, 500);
         assert.equal(diskClips(workDir), 0);
-        assert.equal(upstreamCalls(server, 'translate'), 1, 'the fallback is tried once per request');
+        assert.equal(upstreamCalls(server, 'gemini'), 1);
       }));
 
     it('lesson prompt carries a sanitised one-line topic and a known level', () =>

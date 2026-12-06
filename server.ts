@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { GoogleGenAI, Type } from '@google/genai';
-import { TTS_MODEL, synthesizeWithGemini, fetchFallbackRussianAudio, type AudioPayload } from './server/tts.js';
+import { TTS_MODEL, synthesizeWithGemini, type AudioPayload } from './server/tts.js';
 
 // .env.local is read before .env (the same precedence Vite uses), so the README instructions work
 dotenv.config({ path: ['.env.local', '.env'] });
@@ -152,7 +152,7 @@ function rememberAudio(key: string, audio: AudioPayload) {
 // Circuit-breaker timestamp: when Gemini quota is exhausted (429), pause API calls for 60s
 let ttsCooldownUntil = 0;
 
-// Russian audio synthesis endpoint: Gemini TTS when configured, otherwise (or when it fails) the fallback voice
+// Russian audio synthesis endpoint: Gemini TTS only (returns 503 when unconfigured or rate-limited)
 app.post('/api/tts', async (req, res) => {
   const { text, rate } = (req.body ?? {}) as { text?: unknown; rate?: unknown };
   const cleanRussianText = typeof text === 'string' ? text.trim() : '';
@@ -181,47 +181,47 @@ app.post('/api/tts', async (req, res) => {
     return res.json({ audio: diskCached.audio, mimeType: diskCached.mimeType, cached: true, model: 'disk-cache' });
   }
 
-  // Only cache misses reach Gemini / Google, so only they count against the rate limits
+  // Only cache misses reach Gemini, so only they count against the rate limits
   if (!allowTtsUpstream(req.ip || 'unknown') || !allowTtsUpstreamGlobal('global')) {
     return sendTooManyRequests(res, 60);
   }
 
-  // 3. Gemini TTS (when a key is configured and the quota is not exhausted)
-  if (process.env.GEMINI_API_KEY && Date.now() >= ttsCooldownUntil) {
-    try {
-      const gemini = await synthesizeWithGemini(ai, cleanRussianText, isSlow);
-      if (gemini) {
-        rememberAudio(cacheKey, gemini);
-        saveAudioDiskCache(cacheKey, gemini);
-        return res.json({ audio: gemini.audio, mimeType: gemini.mimeType, model: TTS_MODEL });
-      }
-      console.warn('[TTS] Gemini returned no audio, using the fallback voice.');
-    } catch (err: unknown) {
-      const errString = String(err);
-      const isQuotaLimit =
-        errString.includes('429') ||
-        errString.includes('RESOURCE_EXHAUSTED') ||
-        errString.includes('Quota exceeded') ||
-        errString.includes('rate-limit');
+  if (!process.env.GEMINI_API_KEY) {
+    return res.status(503).json({ error: 'GEMINI_API_KEY sozlanmagan' });
+  }
 
-      if (isQuotaLimit) {
-        ttsCooldownUntil = Date.now() + 60000;
-        console.warn('[TTS] Gemini 429 quota reached. Using the fallback voice for the next 60 s.');
-      } else {
-        console.warn('[TTS] Gemini request failed, using the fallback voice:', errString);
-      }
+  if (Date.now() < ttsCooldownUntil) {
+    res.setHeader('Retry-After', '60');
+    return res.status(503).json({ error: 'Ovoz xizmati vaqtincha band. Birozdan soʻng qayta urinib koʻring.' });
+  }
+
+  // 3. Gemini TTS
+  try {
+    const gemini = await synthesizeWithGemini(ai, cleanRussianText, isSlow);
+    if (gemini) {
+      rememberAudio(cacheKey, gemini);
+      saveAudioDiskCache(cacheKey, gemini);
+      return res.json({ audio: gemini.audio, mimeType: gemini.mimeType, model: TTS_MODEL });
     }
-  }
+    console.warn('[TTS] Gemini returned no audio.');
+    return res.status(500).json({ error: 'Audio could not be generated' });
+  } catch (err: unknown) {
+    const errString = String(err);
+    const isQuotaLimit =
+      errString.includes('429') ||
+      errString.includes('RESOURCE_EXHAUSTED') ||
+      errString.includes('Quota exceeded') ||
+      errString.includes('rate-limit');
 
-  // 4. Fallback voice
-  const fallback = await fetchFallbackRussianAudio(cleanRussianText);
-  if (fallback) {
-    rememberAudio(cacheKey, fallback);
-    saveAudioDiskCache(cacheKey, fallback);
-    return res.json({ audio: fallback.audio, mimeType: fallback.mimeType, model: 'google-translate-tts' });
+    if (isQuotaLimit) {
+      ttsCooldownUntil = Date.now() + 60000;
+      console.warn('[TTS] Gemini 429 quota reached. Pausing Gemini TTS for 60 s.');
+      res.setHeader('Retry-After', '60');
+      return res.status(503).json({ error: 'Ovoz xizmati vaqtincha band. Birozdan soʻng qayta urinib koʻring.' });
+    }
+    console.warn('[TTS] Gemini request failed:', errString);
+    return res.status(500).json({ error: 'Audio could not be generated' });
   }
-
-  res.status(500).json({ error: 'Audio could not be generated' });
 });
 
 // Generate custom Russian lesson via Gemini 3.8 Flash

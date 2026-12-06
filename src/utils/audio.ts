@@ -193,7 +193,7 @@ export async function speakRussian(
 
   const cleanText = text.trim();
   const isSlow = rate < 0.85;
-  const cacheKey = `v5_${cleanText}_${isSlow ? 'slow' : 'normal'}`;
+  const cacheKey = `v6_${cleanText}_${isSlow ? 'slow' : 'normal'}`;
 
   const playAudio = async (dataUri: string) => {
     try {
@@ -288,7 +288,7 @@ export async function preloadAudioRecordings(texts: string[]) {
 
   const uniqueTexts = new Set(texts.map((text) => text.trim()).filter(Boolean));
   for (const clean of uniqueTexts) {
-    const cacheKey = `v5_${clean}_normal`;
+    const cacheKey = `v6_${clean}_normal`;
 
     if (audioCache.has(cacheKey)) continue;
 

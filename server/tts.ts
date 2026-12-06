@@ -44,31 +44,3 @@ export async function synthesizeWithGemini(ai: GoogleGenAI, text: string, isSlow
   if (!inlineData?.data) return null;
   return normalizeGeminiAudio(inlineData.data, inlineData.mimeType);
 }
-
-/**
- * Fallback voice: Google Translate's text-to-speech endpoint.
- * It is an unofficial, undocumented URL, so it can change or start rejecting server requests at any time.
- */
-export async function fetchFallbackRussianAudio(text: string): Promise<AudioPayload | null> {
-  try {
-    const clean = text.trim();
-    if (!clean) return null;
-    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ru&client=tw-ob&q=${encodeURIComponent(clean)}`;
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Referer': 'https://translate.google.com/',
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-
-    if (!response.ok) return null;
-    const arrayBuffer = await response.arrayBuffer();
-    const base64 = Buffer.from(arrayBuffer).toString('base64');
-    return { audio: base64, mimeType: 'audio/mpeg' };
-  } catch (err) {
-    console.warn('[TTS] Fallback voice fetch failed:', err);
-    return null;
-  }
-}

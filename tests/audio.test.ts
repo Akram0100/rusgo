@@ -445,7 +445,7 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
   let runs = 0;
   const run = (args: string[], env: Record<string, string> = {}) => {
     const childEnv: Record<string, string | undefined> = { ...process.env };
-    for (const name of ['MOCK_TRANSLATE', 'MOCK_GEMINI_TTS', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER', 'MOCK_GEMINI_REJECT_KEYS']) {
+    for (const name of ['MOCK_GEMINI_TTS', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER', 'MOCK_GEMINI_REJECT_KEYS']) {
       delete childEnv[name];
     }
     for (const name of Object.keys(childEnv)) {
@@ -469,7 +469,7 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
 
   it('generates MP3s named after their content and lists them in the manifest', () => {
     const out = freshOut();
-    const result = run([`--out=${out}`, '--source=google', '--limit=3', ...fast]);
+    const result = run([`--out=${out}`, '--limit=3', ...fast], { GEMINI_API_KEY: 'test-key', MOCK_GEMINI_TTS: 'mp3' });
     assert.equal(result.status, 0, result.output);
 
     const manifest = readManifest(out);
@@ -487,12 +487,13 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
 
   it('a second run carries on with the missing phrases; --dry-run changes nothing', () => {
     const out = freshOut();
-    assert.equal(run([`--out=${out}`, '--source=google', '--limit=3', ...fast]).status, 0);
-    assert.equal(run([`--out=${out}`, '--source=google', '--limit=3', ...fast]).status, 0);
+    const gemini = { GEMINI_API_KEY: 'test-key', MOCK_GEMINI_TTS: 'mp3' };
+    assert.equal(run([`--out=${out}`, '--limit=3', ...fast], gemini).status, 0);
+    assert.equal(run([`--out=${out}`, '--limit=3', ...fast], gemini).status, 0);
     assert.deepEqual(Object.keys(readManifest(out).files).sort(), phrases.slice(0, 6).sort());
 
     const before = fs.readFileSync(path.join(out, 'manifest.json'), 'utf8');
-    const dry = run([`--out=${out}`, '--source=google', '--dry-run']);
+    const dry = run([`--out=${out}`, '--dry-run'], gemini);
     assert.equal(dry.status, 0, dry.output);
     assert.match(dry.output, new RegExp(`${phrases.length - 6} to generate`));
     assert.equal((dry.output.match(/would generate:/g) ?? []).length, phrases.length - 6);
@@ -501,15 +502,16 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
 
   it('--dry-run on an empty directory creates nothing', () => {
     const out = path.join(workDir, 'never-created');
-    assert.equal(run([`--out=${out}`, '--source=google', '--dry-run']).status, 0);
+    assert.equal(run([`--out=${out}`, '--dry-run'], { GEMINI_API_KEY: 'test-key' }).status, 0);
     assert.ok(!fs.existsSync(out));
   });
 
   it('--force regenerates the phrases without leaving files behind', () => {
     const out = freshOut();
-    assert.equal(run([`--out=${out}`, '--source=google', '--limit=3', ...fast]).status, 0);
+    const gemini = { GEMINI_API_KEY: 'test-key', MOCK_GEMINI_TTS: 'mp3' };
+    assert.equal(run([`--out=${out}`, '--limit=3', ...fast], gemini).status, 0);
     const before = mp3Files(out);
-    const forced = run([`--out=${out}`, '--source=google', '--force', '--limit=2', ...fast]);
+    const forced = run([`--out=${out}`, '--force', '--limit=2', ...fast], gemini);
     assert.equal(forced.status, 0, forced.output);
     assert.match(forced.output, /2 to generate/);
     assert.deepEqual(mp3Files(out), before);
@@ -526,7 +528,7 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
       JSON.stringify({ version: 1, files: { 'Старая фраза': 'bbbbbbbbbbbb.mp3', 'Сломанная запись': 'not-a-file-name' } }),
     );
 
-    const result = run([`--out=${out}`, '--source=google', ...fast]);
+    const result = run([`--out=${out}`, ...fast], { GEMINI_API_KEY: 'test-key', MOCK_GEMINI_TTS: 'mp3' });
     assert.equal(result.status, 0, result.output);
     assert.match(result.output, new RegExp(`${phrases.length}/${phrases.length} phrases have audio`));
 
@@ -542,7 +544,7 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
 
   it('stops after five failures in a row, says why, and keeps nothing half-done', () => {
     const out = freshOut();
-    const result = run([`--out=${out}`, '--source=google', '--limit=8', ...fast], { MOCK_TRANSLATE: 'fail' });
+    const result = run([`--out=${out}`, '--limit=8', ...fast], { GEMINI_API_KEY: 'test-key', MOCK_GEMINI_TTS: 'error' });
     assert.equal(result.status, 1);
     assert.match(result.output, /5 failures in a row/);
     assert.equal((result.output.match(/FAILED/g) ?? []).length, 5, 'it does not hammer the service after giving up');
@@ -552,7 +554,7 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
 
   it('a daily quota stops the run at once (waiting would not help) and keeps the progress', () => {
     const out = freshOut();
-    const result = run([`--out=${out}`, '--source=gemini', '--limit=8', ...fast], { GEMINI_API_KEY: 'test-key', MOCK_GEMINI_TTS: 'daily' });
+    const result = run([`--out=${out}`, '--limit=8', ...fast], { GEMINI_API_KEY: 'test-key', MOCK_GEMINI_TTS: 'daily' });
     assert.equal(result.status, 1);
     assert.match(result.output, /daily quota of the voice service is used up/);
     assert.match(result.output, /limit 10 \(generate requests per model per day\) for gemini-3\.8-flash-lite-tts/);
@@ -673,7 +675,11 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
 
   it('refuses audio that is not valid MP3 instead of shipping it', () => {
     const out = freshOut();
-    const result = run([`--out=${out}`, '--source=google', '--limit=2', ...fast], { MOCK_MP3_FILE: garbageFile });
+    const result = run([`--out=${out}`, '--limit=2', ...fast], {
+      GEMINI_API_KEY: 'test-key',
+      MOCK_GEMINI_TTS: 'mp3',
+      MOCK_MP3_FILE: garbageFile,
+    });
     assert.equal(result.status, 1);
     assert.match(result.output, /not a usable MP3/);
     assert.deepEqual(mp3Files(out), []);
@@ -702,23 +708,12 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
     assert.ok(fs.readFileSync(path.join(out, file)).equals(fs.readFileSync(voiceFile)));
   });
 
-  it('picks Gemini by itself when a key is set, and the fallback voice when there is none', () => {
-    const withKey = run([`--out=${freshOut()}`, '--dry-run'], { GEMINI_API_KEY: 'test-key' });
-    assert.match(withKey.output, /Voice: Gemini/);
-    const withoutKey = run([`--out=${freshOut()}`, '--dry-run'], { GEMINI_API_KEY: '' });
-    assert.match(withoutKey.output, /Voice: Google Translate voice/);
-  });
-
-  it('explains itself instead of failing silently: no key for --source=gemini, bad options, --help', () => {
-    const noKey = run([`--out=${freshOut()}`, '--source=gemini'], { GEMINI_API_KEY: '' });
+  it('explains itself instead of failing silently: missing GEMINI_API_KEY, bad options, --help', () => {
+    const noKey = run([`--out=${freshOut()}`], { GEMINI_API_KEY: '' });
     assert.equal(noKey.status, 1);
     assert.match(noKey.output, /GEMINI_API_KEY/);
 
-    const badSource = run([`--out=${freshOut()}`, '--source=azure']);
-    assert.equal(badSource.status, 1);
-    assert.match(badSource.output, /--source must be/);
-
-    const badLimit = run([`--out=${freshOut()}`, '--limit=abc']);
+    const badLimit = run([`--out=${freshOut()}`, '--limit=abc'], { GEMINI_API_KEY: 'test-key' });
     assert.equal(badLimit.status, 1);
     assert.match(badLimit.output, /--limit must be a whole number/);
 

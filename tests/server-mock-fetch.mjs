@@ -23,14 +23,6 @@ const geminiTtsRequests = new Map(); // per API key
 globalThis.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 
-  // Fallback voice (Google Translate TTS)
-  if (url.startsWith('https://translate.google.com/translate_tts')) {
-    log('translate');
-    if (process.env.MOCK_TRANSLATE === 'fail') return new Response('blocked', { status: 429 });
-    const body = process.env.MOCK_MP3_FILE ? mockMp3() : Buffer.from('FAKE-MP3');
-    return new Response(body, { status: 200, headers: { 'content-type': 'audio/mpeg' } });
-  }
-
   // Gemini: text-to-speech and lesson generation
   if (url.includes('generativelanguage.googleapis.com')) {
     const model = (url.match(/models\/([^:/?]+)/) || [])[1] || 'unknown';
