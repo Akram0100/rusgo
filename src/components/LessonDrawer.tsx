@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LessonPackage } from '../types/lesson';
 import { getUserLeague } from '../types/leaderboard';
+import { findUnitForLesson, groupA1LessonsByUnit, isLessonUnlocked } from '../utils/units';
 import { RusGoLogo } from './RusGoLogo';
 import {
   X,
@@ -21,6 +22,9 @@ import {
   LogIn,
   LogOut,
   Cloud,
+  Map as MapIcon,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 
 interface LessonDrawerProps {
@@ -49,7 +53,8 @@ interface LessonDrawerProps {
   onOpenLeaderboard?: () => void;
   onResetLesson?: () => void;
   onToggleJson?: () => void;
-  activeTab?: 'trainer' | 'json';
+  onOpenRoadmap?: () => void;
+  activeTab?: 'trainer' | 'path' | 'json';
 }
 
 export const LessonDrawer: React.FC<LessonDrawerProps> = ({
@@ -78,9 +83,16 @@ export const LessonDrawer: React.FC<LessonDrawerProps> = ({
   onOpenLeaderboard,
   onResetLesson,
   onToggleJson,
+  onOpenRoadmap,
   activeTab = 'trainer',
 }) => {
   const currentLeague = getUserLeague(xp);
+  const [expandedUnitId, setExpandedUnitId] = useState<string>(() => findUnitForLesson(activeLessonId)?.id || 'unit_1');
+
+  useEffect(() => {
+    const activeUnit = findUnitForLesson(activeLessonId);
+    if (activeUnit) setExpandedUnitId(activeUnit.id);
+  }, [activeLessonId]);
 
   // Close drawer on Escape key
   useEffect(() => {
@@ -111,6 +123,98 @@ export const LessonDrawer: React.FC<LessonDrawerProps> = ({
   const filteredLessons = lessons.filter(
     (l) => (l.level || 'A1').toUpperCase() === currentLevel.toUpperCase()
   );
+  const globalIndexById = new Map(filteredLessons.map((lesson, idx) => [lesson.lesson_id, idx + 1]));
+  const doneInLevel = filteredLessons.filter((l) => completedLessons.includes(l.lesson_id)).length;
+  const { units: a1Units, extraLessons: a1ExtraLessons } = groupA1LessonsByUnit(filteredLessons);
+
+  const renderLessonRow = (lesson: LessonPackage, displayNumber: number) => {
+    const isSelected = lesson.lesson_id === activeLessonId;
+    const isUnlocked = isLessonUnlocked(lesson.lesson_id, unlockedLessons);
+    const isDone = completedLessons.includes(lesson.lesson_id);
+    const vocabCount = lesson.vocabulary?.length || 0;
+    const exerciseCount = lesson.exercises?.length || 10;
+
+    return (
+      <button
+        key={lesson.lesson_id}
+        disabled={!isUnlocked}
+        onClick={() => {
+          if (isUnlocked) {
+            onSelectLesson(lesson.lesson_id);
+            onClose();
+          }
+        }}
+        className={`w-full flex items-center gap-3 p-3 rounded-2xl text-left border transition-all ${
+          !isUnlocked
+            ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
+            : isSelected
+            ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-200/60 shadow-xs cursor-pointer'
+            : 'bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300 cursor-pointer'
+        }`}
+        title={!isUnlocked ? 'Oldingi darsni yakunlang!' : lesson.topic}
+      >
+        <div
+          className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
+            !isUnlocked
+              ? 'bg-slate-200 text-slate-500'
+              : isDone
+              ? 'bg-emerald-500 text-white'
+              : isSelected
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          {!isUnlocked ? (
+            <Lock className="w-3.5 h-3.5" />
+          ) : isDone ? (
+            <CheckCircle2 className="w-4 h-4" />
+          ) : (
+            displayNumber
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <h4
+              className={`text-xs font-bold truncate ${
+                !isUnlocked
+                  ? 'text-slate-400'
+                  : isSelected
+                  ? 'text-emerald-950 font-black'
+                  : 'text-slate-800'
+              }`}
+            >
+              {lesson.topic}
+            </h4>
+            {isDone ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-extrabold uppercase shrink-0">
+                ✓ Tayyor
+              </span>
+            ) : isSelected ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold uppercase shrink-0">
+                Hozirgi
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400 font-medium">
+            <span>{exerciseCount} ta mashq</span>
+            {vocabCount > 0 && (
+              <>
+                <span>•</span>
+                <span>{vocabCount} ta soʻz</span>
+              </>
+            )}
+            {!isUnlocked && (
+              <>
+                <span>•</span>
+                <span className="text-amber-600 font-semibold">Qulflangan</span>
+              </>
+            )}
+          </div>
+        </div>
+      </button>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -258,6 +362,26 @@ export const LessonDrawer: React.FC<LessonDrawerProps> = ({
 
           {/* 5. Scrollable Content Area */}
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+            {onOpenRoadmap && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenRoadmap();
+                }}
+                className={`w-full flex items-center justify-between gap-2.5 p-3 rounded-2xl border font-bold text-xs transition-all cursor-pointer ${
+                  activeTab === 'path'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-900 border-emerald-200'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <MapIcon className={`w-4 h-4 ${activeTab === 'path' ? 'text-white' : 'text-emerald-600'}`} />
+                  <span>🗺️ Barcha boʻlimlar xaritasi</span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-75" />
+              </button>
+            )}
+
             {/* Lessons List Section */}
             <div>
               <div className="flex items-center justify-between mb-2.5">
@@ -268,103 +392,75 @@ export const LessonDrawer: React.FC<LessonDrawerProps> = ({
                   </span>
                 </span>
                 <span className="text-[11px] font-bold text-emerald-600">
-                  {completedLessons.filter((id) => id.startsWith(currentLevel.toLowerCase())).length} /{' '}
-                  {filteredLessons.length} bajarildi
+                  {doneInLevel} / {filteredLessons.length} bajarildi
                 </span>
               </div>
 
-              <div className="space-y-2">
-                {filteredLessons.map((lesson, idx) => {
-                  const isSelected = lesson.lesson_id === activeLessonId;
-                  const isUnlocked = unlockedLessons.includes(lesson.lesson_id);
-                  const isDone = completedLessons.includes(lesson.lesson_id);
-                  const vocabCount = lesson.vocabulary?.length || 0;
-                  const exerciseCount = lesson.exercises?.length || 10;
+              {currentLevel === 'A1' ? (
+                <div className="space-y-2.5">
+                  {a1Units.map((unit) => {
+                    const isExpanded = expandedUnitId === unit.id;
+                    const unitDone = unit.lessons.filter((l) => completedLessons.includes(l.lesson_id)).length;
+                    return (
+                      <div key={unit.id} className="rounded-2xl border border-slate-200 bg-slate-50/50 overflow-hidden">
+                        <button
+                          onClick={() => setExpandedUnitId(isExpanded ? '' : unit.id)}
+                          className="w-full flex items-center justify-between gap-2 p-2.5 bg-white hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-lg leading-none shrink-0">{unit.icon}</span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-extrabold text-slate-800 truncate">
+                                  {unit.number}-boʻlim • {unit.title}
+                                </span>
+                                {unit.priority && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-extrabold uppercase shrink-0">
+                                    Zarur
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[11px] font-bold text-emerald-700 tabular-nums">
+                              {unitDone}/{unit.lessons.length}
+                            </span>
+                            {isExpanded ? (
+                              <ChevronDown className="w-4 h-4 text-slate-400" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                        </button>
 
-                  return (
-                    <button
-                      key={lesson.lesson_id}
-                      disabled={!isUnlocked}
-                      onClick={() => {
-                        if (isUnlocked) {
-                          onSelectLesson(lesson.lesson_id);
-                          onClose();
-                        }
-                      }}
-                      className={`w-full flex items-center gap-3 p-3 rounded-2xl text-left border transition-all ${
-                        !isUnlocked
-                          ? 'bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
-                          : isSelected
-                          ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-200/60 shadow-xs cursor-pointer'
-                          : 'bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300 cursor-pointer'
-                      }`}
-                      title={!isUnlocked ? "Oldingi darsni yakunlang!" : lesson.topic}
-                    >
-                      {/* Number / Status Icon */}
-                      <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
-                          !isUnlocked
-                            ? 'bg-slate-200 text-slate-500'
-                            : isDone
-                            ? 'bg-emerald-500 text-white'
-                            : isSelected
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {!isUnlocked ? (
-                          <Lock className="w-3.5 h-3.5" />
-                        ) : isDone ? (
-                          <CheckCircle2 className="w-4 h-4" />
-                        ) : (
-                          idx + 1
+                        {isExpanded && (
+                          <div className="p-2 space-y-2 border-t border-slate-100">
+                            {unit.lessons.map((lesson) =>
+                              renderLessonRow(lesson, globalIndexById.get(lesson.lesson_id) ?? 1),
+                            )}
+                          </div>
                         )}
                       </div>
+                    );
+                  })}
 
-                      {/* Lesson Details */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1">
-                          <h4
-                            className={`text-xs font-bold truncate ${
-                              !isUnlocked
-                                ? 'text-slate-400'
-                                : isSelected
-                                ? 'text-emerald-950 font-black'
-                                : 'text-slate-800'
-                            }`}
-                          >
-                            {lesson.topic}
-                          </h4>
-                          {isDone ? (
-                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-extrabold uppercase shrink-0">
-                              ✓ Tayyor
-                            </span>
-                          ) : isSelected ? (
-                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-extrabold uppercase shrink-0">
-                              Hozirgi
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400 font-medium">
-                          <span>{exerciseCount} ta mashq</span>
-                          {vocabCount > 0 && (
-                            <>
-                              <span>•</span>
-                              <span>{vocabCount} ta soʻz</span>
-                            </>
-                          )}
-                          {!isUnlocked && (
-                            <>
-                              <span>•</span>
-                              <span className="text-amber-600 font-semibold">Qulflangan</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                  {a1ExtraLessons.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 block">
+                        ✨ AI yaratgan darslar
+                      </span>
+                      {a1ExtraLessons.map((lesson) =>
+                        renderLessonRow(lesson, globalIndexById.get(lesson.lesson_id) ?? 1),
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {filteredLessons.map((lesson, idx) => renderLessonRow(lesson, idx + 1))}
+                </div>
+              )}
 
               {/* AI New Lesson Generator */}
               <button

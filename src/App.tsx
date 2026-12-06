@@ -23,6 +23,8 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { OutOfHearts } from './components/OutOfHearts';
 import { AchievementToast } from './components/AchievementToast';
 import { ReviewModal, ReviewReminder } from './components/ReviewModal';
+import { CourseRoadmap } from './components/CourseRoadmap';
+import { isLessonUnlocked } from './utils/units';
 import {
   ReviewDeck,
   ReviewQuestion,
@@ -71,7 +73,7 @@ const toLevel = (value?: string): 'A1' | 'A2' | 'B1' | null => {
 export default function App() {
   const [lessons, setLessons] = useState<LessonPackage[]>(INITIAL_LESSONS);
   const [activeLessonId, setActiveLessonId] = useState<string>(INITIAL_LESSONS[0].lesson_id);
-  const [activeTab, setActiveTab] = useState<'trainer' | 'json'>('trainer');
+  const [activeTab, setActiveTab] = useState<'trainer' | 'path' | 'json'>('trainer');
 
   // CEFR Level State (A1 / A2 / B1)
   const [currentLevel, setCurrentLevel] = useState<'A1' | 'A2' | 'B1'>('A1');
@@ -304,6 +306,7 @@ export default function App() {
   // Switch to another lesson
   const handleSelectLesson = (lessonId: string) => {
     setActiveLessonId(lessonId);
+    setActiveTab('trainer');
     // Keep the level tab in sync with the opened lesson (e.g. "next lesson" crossing from A1 to A2)
     const target = lessons.find((l) => l.lesson_id === lessonId);
     const targetLevel = target && toLevel(target.level);
@@ -329,7 +332,7 @@ export default function App() {
     if (levelLessons.length > 0) {
       // Find first unlocked or default to first
       const target =
-        levelLessons.find((l) => unlockedLessons.includes(l.lesson_id)) || levelLessons[0];
+        levelLessons.find((l) => isLessonUnlocked(l.lesson_id, unlockedLessons)) || levelLessons[0];
 
       // Auto-unlock first lesson of that level if reached
       if (!unlockedLessons.includes(levelLessons[0].lesson_id)) {
@@ -339,7 +342,9 @@ export default function App() {
           return next;
         });
       }
-      handleSelectLesson(target.lesson_id);
+      if (activeTab !== 'path') {
+        handleSelectLesson(target.lesson_id);
+      }
     }
   };
 
@@ -729,7 +734,11 @@ export default function App() {
         reviewDueCount={dueReview.length}
         onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
         onResetLesson={handleResetLesson}
-        onToggleJson={() => setActiveTab(activeTab === 'trainer' ? 'json' : 'trainer')}
+        onToggleJson={() => setActiveTab(activeTab === 'json' ? 'trainer' : 'json')}
+        onOpenRoadmap={() => {
+          setActiveTab('path');
+          window.scrollTo({ top: 0 });
+        }}
         activeTab={activeTab}
       />
 
@@ -738,6 +747,22 @@ export default function App() {
         {/* Words due for review: offered at the start of a lesson and once it is finished */}
         {activeTab === 'trainer' && dueReview.length > 0 && !isOutOfHearts && (isCompleted || (currentIndex === 0 && !isChecked)) && (
           <ReviewReminder count={dueReview.length} onStart={handleOpenReview} />
+        )}
+        {activeTab === 'trainer' && !isCompleted && !isOutOfHearts && currentIndex === 0 && !isChecked && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs">
+            <span className="text-emerald-950 font-semibold">
+              8 ta A1 boʻlimi — <span className="font-extrabold">Ish</span>, <span className="font-extrabold">Hujjatlar</span> va <span className="font-extrabold">Sogʻliq</span> darhol ochiq
+            </span>
+            <button
+              onClick={() => {
+                setActiveTab('path');
+                window.scrollTo({ top: 0 });
+              }}
+              className="font-black text-emerald-700 hover:text-emerald-900 underline-offset-2 hover:underline cursor-pointer shrink-0"
+            >
+              Xaritani ochish →
+            </button>
+          </div>
         )}
         {activeTab === 'trainer' ? (
           isCompleted ? (
@@ -778,6 +803,21 @@ export default function App() {
               />
             )
           )
+        ) : activeTab === 'path' ? (
+          <CourseRoadmap
+            lessons={lessons}
+            activeLessonId={activeLessonId}
+            currentLevel={currentLevel}
+            unlockedLessons={unlockedLessons}
+            completedLessons={completedLessons}
+            onSelectLevel={handleSelectLevel}
+            onSelectLesson={handleSelectLesson}
+            onBackToLesson={() => {
+              setActiveTab('trainer');
+              window.scrollTo({ top: 0 });
+            }}
+            onOpenAiModal={() => setIsAiModalOpen(true)}
+          />
         ) : (
           <JsonViewer lessonData={activeLesson} />
         )}

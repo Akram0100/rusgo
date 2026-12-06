@@ -12,6 +12,7 @@ import {
   User,
   LogIn,
   BookOpen,
+  Map,
 } from 'lucide-react';
 import { getUserLeague } from '../types/leaderboard';
 import { RusGoLogo } from './RusGoLogo';
@@ -21,8 +22,8 @@ interface LessonHeaderProps {
   totalSteps: number;
   hearts: number;
   maxHearts: number;
-  activeTab: 'trainer' | 'json';
-  onTabChange: (tab: 'trainer' | 'json') => void;
+  activeTab: 'trainer' | 'path' | 'json';
+  onTabChange: (tab: 'trainer' | 'path' | 'json') => void;
   onResetLesson: () => void;
   streakDays?: number;
   xp?: number;
@@ -115,6 +116,21 @@ export const LessonHeader: React.FC<LessonHeaderProps> = ({
                 {activeLessonTopic}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            </button>
+
+            {/* Roadmap Toggle Button */}
+            <button
+              onClick={() => onTabChange(activeTab === 'path' ? 'trainer' : 'path')}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
+                activeTab === 'path'
+                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                  : 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+              }`}
+              title="Kurs xaritasi (8 ta boʻlim)"
+              aria-label="Kurs xaritasi"
+            >
+              <Map className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Xarita</span>
             </button>
           </div>
 
@@ -249,13 +265,13 @@ export const LessonHeader: React.FC<LessonHeaderProps> = ({
                   <button
                     onClick={() => {
                       setIsMenuOpen(false);
-                      onTabChange(activeTab === 'trainer' ? 'json' : 'trainer');
+                      onTabChange(activeTab === 'json' ? 'trainer' : 'json');
                     }}
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <Code className="w-4 h-4 text-blue-500 shrink-0" />
                     <span>
-                      {activeTab === 'trainer' ? "JSON kodini ko'rish" : "Mashg'ulotga qaytish"}
+                      {activeTab === 'json' ? "Mashg'ulotga qaytish" : "JSON kodini ko'rish"}
                     </span>
                   </button>
                 </div>

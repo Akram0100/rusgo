@@ -1530,69 +1530,148 @@ import { LESSON_34_DATA, LESSON_35_DATA, LESSON_36_DATA, LESSON_37_DATA, LESSON_
 import { LESSON_39_DATA, LESSON_40_DATA, LESSON_41_DATA, LESSON_42_DATA, LESSON_43_DATA } from './a1Unit7';
 import { LESSON_44_DATA, LESSON_45_DATA, LESSON_46_DATA, LESSON_47_DATA, LESSON_48_DATA } from './a1Unit8';
 
+export interface A1Unit {
+  id: string;
+  number: number;
+  title: string;
+  subtitle: string;
+  icon: string;
+  priority?: boolean;
+  lessons: LessonPackage[];
+}
+
+export const A1_UNITS: A1Unit[] = [
+  {
+    id: 'unit_1',
+    number: 1,
+    title: 'Birinchi qadamlar',
+    subtitle: 'Tanishuv, raqamlar, oila, kasb',
+    icon: '👋',
+    lessons: [
+      LESSON_1_DATA,
+      LESSON_9_DATA,
+      LESSON_2_DATA,
+      LESSON_3_DATA,
+      LESSON_10_DATA,
+      LESSON_12_DATA,
+    ],
+  },
+  {
+    id: 'unit_2',
+    number: 2,
+    title: 'Sonlar, vaqt, odamlar',
+    subtitle: 'Soat, ob-havo, kayfiyat, qarindoshlar',
+    icon: '🕒',
+    lessons: [
+      LESSON_29_DATA,
+      LESSON_11_DATA,
+      LESSON_13_DATA,
+      LESSON_32_DATA,
+      LESSON_33_DATA,
+      LESSON_38_DATA,
+    ],
+  },
+  {
+    id: 'unit_3',
+    number: 3,
+    title: 'Ovqat va xarid',
+    subtitle: 'Kafe, bozor, doʻkon, narxlar',
+    icon: '🍽️',
+    lessons: [
+      LESSON_14_DATA,
+      LESSON_15_DATA,
+      LESSON_16_DATA,
+      LESSON_30_DATA,
+      LESSON_17_DATA,
+      LESSON_5_DATA,
+      LESSON_37_DATA,
+    ],
+  },
+  {
+    id: 'unit_4',
+    number: 4,
+    title: 'Uy va boʻsh vaqt',
+    subtitle: 'Xonalar, oshxona, dam olish, bayramlar',
+    icon: '🏠',
+    lessons: [
+      LESSON_34_DATA,
+      LESSON_35_DATA,
+      LESSON_36_DATA,
+      LESSON_18_DATA,
+      LESSON_47_DATA,
+      LESSON_28_DATA,
+    ],
+  },
+  {
+    id: 'unit_5',
+    number: 5,
+    title: 'Shaharda',
+    subtitle: 'Metro, taksi, SIM-karta, bankomat, pochta',
+    icon: '🚇',
+    lessons: [
+      LESSON_44_DATA,
+      LESSON_4_DATA,
+      LESSON_19_DATA,
+      LESSON_20_DATA,
+      LESSON_21_DATA,
+      LESSON_22_DATA,
+      LESSON_45_DATA,
+      LESSON_48_DATA,
+    ],
+  },
+  {
+    id: 'unit_6',
+    number: 6,
+    title: 'Sogʻliq va xavfsizlik',
+    subtitle: 'Dorixona, shifokor, favqulodda holat',
+    icon: '🏥',
+    priority: true,
+    lessons: [
+      LESSON_31_DATA,
+      LESSON_7_DATA,
+      LESSON_26_DATA,
+      LESSON_27_DATA,
+    ],
+  },
+  {
+    id: 'unit_7',
+    number: 7,
+    title: 'Ish',
+    subtitle: 'Ish qidirish, maosh, qurilish, kassa, haydovchi',
+    icon: '💼',
+    priority: true,
+    lessons: [
+      LESSON_24_DATA,
+      LESSON_43_DATA,
+      LESSON_39_DATA,
+      LESSON_40_DATA,
+      LESSON_41_DATA,
+      LESSON_42_DATA,
+    ],
+  },
+  {
+    id: 'unit_8',
+    number: 8,
+    title: 'Hujjatlar va sayohat',
+    subtitle: 'Hujjatlar, xona ijarasi, aeroport, poyezd',
+    icon: '📄',
+    priority: true,
+    lessons: [
+      LESSON_23_DATA,
+      LESSON_25_DATA,
+      LESSON_6_DATA,
+      LESSON_8_DATA,
+      LESSON_46_DATA,
+    ],
+  },
+];
+
 /**
  * The A1 course in teaching order, from easy to hard: a lesson comes after what it builds on (the time after the
  * numbers 11-100, prices after the big numbers, the doctor after the body). The lesson ids keep the order the lessons
  * were written in; the number a learner sees is the position here.
  */
-export const INITIAL_A1_LESSONS: LessonPackage[] = [
-  // 1. Birinchi qadamlar
-  LESSON_1_DATA,
-  LESSON_9_DATA,
-  LESSON_2_DATA,
-  LESSON_3_DATA,
-  LESSON_10_DATA,
-  LESSON_12_DATA,
-  // 2. Sonlar, vaqt, odamlar
-  LESSON_29_DATA,
-  LESSON_11_DATA,
-  LESSON_13_DATA,
-  LESSON_32_DATA,
-  LESSON_33_DATA,
-  LESSON_38_DATA,
-  // 3. Ovqat va xarid
-  LESSON_14_DATA,
-  LESSON_15_DATA,
-  LESSON_16_DATA,
-  LESSON_30_DATA,
-  LESSON_17_DATA,
-  LESSON_5_DATA,
-  LESSON_37_DATA,
-  // 4. Uy va boʻsh vaqt
-  LESSON_34_DATA,
-  LESSON_35_DATA,
-  LESSON_36_DATA,
-  LESSON_18_DATA,
-  LESSON_47_DATA,
-  LESSON_28_DATA,
-  // 5. Shaharda
-  LESSON_44_DATA,
-  LESSON_4_DATA,
-  LESSON_19_DATA,
-  LESSON_20_DATA,
-  LESSON_21_DATA,
-  LESSON_22_DATA,
-  LESSON_45_DATA,
-  LESSON_48_DATA,
-  // 6. Sogʻliq va xavfsizlik
-  LESSON_31_DATA,
-  LESSON_7_DATA,
-  LESSON_26_DATA,
-  LESSON_27_DATA,
-  // 7. Ish
-  LESSON_24_DATA,
-  LESSON_43_DATA,
-  LESSON_39_DATA,
-  LESSON_40_DATA,
-  LESSON_41_DATA,
-  LESSON_42_DATA,
-  // 8. Hujjatlar va sayohat
-  LESSON_23_DATA,
-  LESSON_25_DATA,
-  LESSON_6_DATA,
-  LESSON_8_DATA,
-  LESSON_46_DATA,
-];
+export const INITIAL_A1_LESSONS: LessonPackage[] = A1_UNITS.flatMap((unit) => unit.lessons);
 
 export const INITIAL_LESSONS: LessonPackage[] = [
   ...INITIAL_A1_LESSONS,

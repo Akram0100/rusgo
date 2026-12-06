@@ -3,7 +3,14 @@
 // the integrity of the lesson data that ships with the app, and the XP / streak / achievement rules.
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { INITIAL_A1_LESSONS, INITIAL_LESSONS } from '../src/data/lessons';
+import { A1_UNITS, INITIAL_A1_LESSONS, INITIAL_LESSONS } from '../src/data/lessons';
+import {
+  A1_UNIT_START_IDS,
+  findUnitForLesson,
+  getUnitNextLessonId,
+  groupA1LessonsByUnit,
+  isLessonUnlocked,
+} from '../src/utils/units';
 import { shuffle, withShuffledChoices } from '../src/utils/shuffle';
 import { sanitizeGeneratedLesson } from '../src/utils/validateLesson';
 import { SCENARIOS } from '../src/data/roleplay';
@@ -1069,5 +1076,66 @@ describe('achievement rewards', () => {
     for (const achievement of ACHIEVEMENTS_LIST) {
       assert.ok(Number.isInteger(achievement.rewardXp) && achievement.rewardXp > 0, achievement.id);
     }
+  });
+});
+
+describe('A1 units and roadmap unlocking (src/utils/units.ts)', () => {
+  it('defines 8 numbered A1 units that flatten to INITIAL_A1_LESSONS and mark units 6-8 as priority', () => {
+    assert.equal(A1_UNITS.length, 8);
+    assert.deepEqual(A1_UNITS.map((u) => u.number), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(
+      A1_UNITS.flatMap((u) => u.lessons.map((l) => l.lesson_id)),
+      INITIAL_A1_LESSONS.map((l) => l.lesson_id),
+    );
+    assert.deepEqual(
+      A1_UNITS.filter((u) => u.priority).map((u) => u.number),
+      [6, 7, 8],
+    );
+  });
+
+  it('unlocks the first lesson of every A1 unit immediately while keeping subsequent unit lessons locked', () => {
+    const starter = ['a1_lesson_01'];
+    assert.equal(A1_UNIT_START_IDS.size, 8);
+    for (const startId of ['a1_lesson_31', 'a1_lesson_24', 'a1_lesson_23']) {
+      assert.equal(isLessonUnlocked(startId, starter), true, startId);
+    }
+    for (const laterId of ['a1_lesson_43', 'a1_lesson_25', 'a1_lesson_09']) {
+      assert.equal(isLessonUnlocked(laterId, starter), false, laterId);
+    }
+    assert.equal(isLessonUnlocked('a1_lesson_43', [...starter, 'a1_lesson_43']), true);
+  });
+
+  it('getUnitNextLessonId picks the first unlocked uncompleted lesson and falls back to the first lesson', () => {
+    const workUnit = A1_UNITS.find((u) => u.id === 'unit_7')!;
+    assert.equal(getUnitNextLessonId(workUnit, ['a1_lesson_01'], []), 'a1_lesson_24');
+    assert.equal(
+      getUnitNextLessonId(workUnit, ['a1_lesson_01', 'a1_lesson_43'], ['a1_lesson_24']),
+      'a1_lesson_43',
+    );
+    assert.equal(
+      getUnitNextLessonId(
+        workUnit,
+        workUnit.lessons.map((l) => l.lesson_id),
+        workUnit.lessons.map((l) => l.lesson_id),
+      ),
+      'a1_lesson_24',
+    );
+  });
+
+  it('findUnitForLesson resolves built-in A1 lessons and returns undefined for A2 or unknown IDs', () => {
+    assert.equal(findUnitForLesson('a1_lesson_24')?.id, 'unit_7');
+    assert.equal(findUnitForLesson('a1_lesson_23')?.id, 'unit_8');
+    assert.equal(findUnitForLesson('a2_lesson_01'), undefined);
+    assert.equal(findUnitForLesson('ai_custom_123'), undefined);
+  });
+
+  it('groupA1LessonsByUnit keeps extra AI-generated A1 lessons separate from the 8 units', () => {
+    const aiLesson = { ...INITIAL_A1_LESSONS[0], lesson_id: 'ai_custom_test' };
+    const grouped = groupA1LessonsByUnit([...INITIAL_A1_LESSONS, aiLesson]);
+    assert.equal(grouped.units.length, 8);
+    assert.deepEqual(
+      grouped.extraLessons.map((l) => l.lesson_id),
+      ['ai_custom_test'],
+    );
   });
 });
