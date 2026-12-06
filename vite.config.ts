@@ -45,6 +45,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//, /^\/audio\//],
           runtimeCaching: [
             {
               // Pre-generated lesson audio (public/audio). Not precached: the app asks for the phrases a learner

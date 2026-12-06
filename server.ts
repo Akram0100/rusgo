@@ -45,14 +45,44 @@ app.use((_req, res, next) => {
   next();
 });
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+interface GeminiClientSlot {
+  name: string;
+  client: GoogleGenAI;
+  cooldownUntil: number;
+  rejected: boolean;
+}
+
+function loadGeminiClients(): GeminiClientSlot[] {
+  const numberedKeyNames = Object.keys(process.env)
+    .filter((name) => /^GEMINI_API_KEY_(\d+)$/.test(name) && Number(name.slice('GEMINI_API_KEY_'.length)) >= 2)
+    .sort((a, b) => Number(a.slice('GEMINI_API_KEY_'.length)) - Number(b.slice('GEMINI_API_KEY_'.length)));
+  const keyNames = ['GEMINI_API_KEY', ...numberedKeyNames];
+  const seenKeys = new Set<string>();
+  const slots: GeminiClientSlot[] = [];
+
+  for (const name of keyNames) {
+    const apiKey = process.env[name]?.trim();
+    if (!apiKey || seenKeys.has(apiKey)) continue;
+    seenKeys.add(apiKey);
+    slots.push({
+      name,
+      client: new GoogleGenAI({ apiKey }),
+      cooldownUntil: 0,
+      rejected: false,
+    });
+  }
+  return slots;
+}
+
+const geminiClients = loadGeminiClients();
+
+const isQuotaError = (errString: string): boolean =>
+  /429|RESOURCE_EXHAUSTED|Quota exceeded|rate-limit/i.test(errString);
+
+const isKeyRejectedError = (errString: string): boolean =>
+  /PERMISSION_DENIED|UNAUTHENTICATED|API_KEY_INVALID|API key not valid|billing account|"code"\s*:\s*403|HTTP 403/i.test(
+    errString,
+  );
 
 /** Fixed-window rate limiter; returns false once `key` has used up its budget for the window. */
 function createRateLimiter(limit: number, windowMs: number) {
@@ -149,10 +179,7 @@ function rememberAudio(key: string, audio: AudioPayload) {
   }
 }
 
-// Circuit-breaker timestamp: when Gemini quota is exhausted (429), pause API calls for 60s
-let ttsCooldownUntil = 0;
-
-// Russian audio synthesis endpoint: Gemini TTS only (returns 503 when unconfigured or rate-limited)
+// Russian audio synthesis endpoint: Gemini TTS only (returns 503 when unconfigured, rejected, or rate-limited)
 app.post('/api/tts', async (req, res) => {
   const { text, rate } = (req.body ?? {}) as { text?: unknown; rate?: unknown };
   const cleanRussianText = typeof text === 'string' ? text.trim() : '';
@@ -186,42 +213,53 @@ app.post('/api/tts', async (req, res) => {
     return sendTooManyRequests(res, 60);
   }
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (geminiClients.length === 0) {
     return res.status(503).json({ error: 'GEMINI_API_KEY sozlanmagan' });
   }
 
-  if (Date.now() < ttsCooldownUntil) {
+  const now = Date.now();
+  const availableSlots = geminiClients.filter((slot) => !slot.rejected && now >= slot.cooldownUntil);
+  if (availableSlots.length === 0) {
+    if (geminiClients.every((slot) => slot.rejected)) {
+      return res.status(503).json({ error: 'Ovoz xizmati kaliti yaroqsiz yoki bloklangan.' });
+    }
     res.setHeader('Retry-After', '60');
     return res.status(503).json({ error: 'Ovoz xizmati vaqtincha band. Birozdan soʻng qayta urinib koʻring.' });
   }
 
-  // 3. Gemini TTS
-  try {
-    const gemini = await synthesizeWithGemini(ai, cleanRussianText, isSlow);
-    if (gemini) {
-      rememberAudio(cacheKey, gemini);
-      saveAudioDiskCache(cacheKey, gemini);
-      return res.json({ audio: gemini.audio, mimeType: gemini.mimeType, model: TTS_MODEL });
+  // 3. Gemini TTS (rotates across configured keys on quota/rejection errors)
+  for (const slot of availableSlots) {
+    try {
+      const gemini = await synthesizeWithGemini(slot.client, cleanRussianText, isSlow);
+      if (gemini) {
+        rememberAudio(cacheKey, gemini);
+        saveAudioDiskCache(cacheKey, gemini);
+        return res.json({ audio: gemini.audio, mimeType: gemini.mimeType, model: TTS_MODEL });
+      }
+      console.warn('[TTS] Gemini returned no audio.');
+      return res.status(500).json({ error: 'Audio could not be generated' });
+    } catch (err: unknown) {
+      const errString = String(err);
+      if (isQuotaError(errString)) {
+        slot.cooldownUntil = Date.now() + 60000;
+        console.warn(`[TTS] Gemini 429 quota reached on ${slot.name}. Pausing Gemini TTS for 60 s.`);
+        continue;
+      }
+      if (isKeyRejectedError(errString)) {
+        slot.rejected = true;
+        console.warn(`[TTS] Gemini key rejected on ${slot.name}:`, errString);
+        continue;
+      }
+      console.warn('[TTS] Gemini request failed:', errString);
+      return res.status(500).json({ error: 'Audio could not be generated' });
     }
-    console.warn('[TTS] Gemini returned no audio.');
-    return res.status(500).json({ error: 'Audio could not be generated' });
-  } catch (err: unknown) {
-    const errString = String(err);
-    const isQuotaLimit =
-      errString.includes('429') ||
-      errString.includes('RESOURCE_EXHAUSTED') ||
-      errString.includes('Quota exceeded') ||
-      errString.includes('rate-limit');
-
-    if (isQuotaLimit) {
-      ttsCooldownUntil = Date.now() + 60000;
-      console.warn('[TTS] Gemini 429 quota reached. Pausing Gemini TTS for 60 s.');
-      res.setHeader('Retry-After', '60');
-      return res.status(503).json({ error: 'Ovoz xizmati vaqtincha band. Birozdan soʻng qayta urinib koʻring.' });
-    }
-    console.warn('[TTS] Gemini request failed:', errString);
-    return res.status(500).json({ error: 'Audio could not be generated' });
   }
+
+  if (geminiClients.every((slot) => slot.rejected)) {
+    return res.status(503).json({ error: 'Ovoz xizmati kaliti yaroqsiz yoki bloklangan.' });
+  }
+  res.setHeader('Retry-After', '60');
+  return res.status(503).json({ error: 'Ovoz xizmati vaqtincha band. Birozdan soʻng qayta urinib koʻring.' });
 });
 
 // Generate custom Russian lesson via Gemini 3.8 Flash
@@ -237,7 +275,7 @@ app.post('/api/generate-lesson', async (req, res) => {
   }
   const lessonLevel = typeof level === 'string' && LESSON_LEVELS.includes(level) ? level : 'A1';
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (geminiClients.length === 0) {
     return res.status(503).json({ error: 'GEMINI_API_KEY sozlanmagan' });
   }
 
@@ -261,68 +299,86 @@ Asosiy talablar:
 7. 'multiple_choice' uchun 'options' (4 ta) va ularning birortasiga aynan teng 'correct_answer' majburiy; 'translate_order' uchun 'correct_order' va uni oʻz ichiga olgan 'words_pool' (1-2 ta ortiqcha soʻz bilan) majburiy.
 8. Toʻgʻri javob variantlar orasida tasodifiy oʻrinda boʻlsin.`;
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            lesson_id: { type: Type.STRING },
-            level: { type: Type.STRING },
-            topic: { type: Type.STRING },
-            target_language: { type: Type.STRING },
-            instruction_language: { type: Type.STRING },
-            exercises_count: { type: Type.INTEGER },
-            vocabulary: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  term: { type: Type.STRING },
-                  translation: { type: Type.STRING },
-                  audio_text: { type: Type.STRING },
+    const activeSlots = geminiClients.filter((slot) => !slot.rejected);
+    const lessonSlots = activeSlots.length > 0 ? activeSlots : [geminiClients[0]];
+    let response;
+    for (let i = 0; i < lessonSlots.length; i++) {
+      const slot = lessonSlots[i];
+      try {
+        response = await slot.client.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                lesson_id: { type: Type.STRING },
+                level: { type: Type.STRING },
+                topic: { type: Type.STRING },
+                target_language: { type: Type.STRING },
+                instruction_language: { type: Type.STRING },
+                exercises_count: { type: Type.INTEGER },
+                vocabulary: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      term: { type: Type.STRING },
+                      translation: { type: Type.STRING },
+                      audio_text: { type: Type.STRING },
+                    },
+                    required: ['term', 'translation', 'audio_text'],
+                  },
                 },
-                required: ['term', 'translation', 'audio_text'],
-              },
-            },
-            exercises: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.INTEGER },
-                  type: { type: Type.STRING },
-                  instruction: { type: Type.STRING },
-                  target_audio_text: { type: Type.STRING },
-                  explanation: { type: Type.STRING },
-                  options: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  correct_answer: { type: Type.STRING },
-                  words_pool: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  correct_order: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  sentence_with_blank: { type: Type.STRING },
-                  blank_answer: { type: Type.STRING },
-                  hint: { type: Type.STRING },
+                exercises: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.INTEGER },
+                      type: { type: Type.STRING },
+                      instruction: { type: Type.STRING },
+                      target_audio_text: { type: Type.STRING },
+                      explanation: { type: Type.STRING },
+                      options: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      correct_answer: { type: Type.STRING },
+                      words_pool: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      correct_order: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      sentence_with_blank: { type: Type.STRING },
+                      blank_answer: { type: Type.STRING },
+                      hint: { type: Type.STRING },
+                    },
+                    required: ['id', 'type', 'instruction', 'target_audio_text', 'explanation'],
+                  },
                 },
-                required: ['id', 'type', 'instruction', 'target_audio_text', 'explanation'],
               },
+              required: [
+                'lesson_id',
+                'level',
+                'topic',
+                'target_language',
+                'instruction_language',
+                'exercises_count',
+                'exercises',
+              ],
             },
           },
-          required: [
-            'lesson_id',
-            'level',
-            'topic',
-            'target_language',
-            'instruction_language',
-            'exercises_count',
-            'exercises',
-          ],
-        },
-      },
-    });
+        });
+        break;
+      } catch (err: unknown) {
+        if (isKeyRejectedError(String(err))) {
+          slot.rejected = true;
+          if (i + 1 < lessonSlots.length) {
+            console.warn(`[Generate Lesson] Gemini key rejected on ${slot.name}; trying next key.`);
+            continue;
+          }
+        }
+        throw err;
+      }
+    }
 
-    const text = response.text;
+    const text = response?.text;
     if (!text) {
       return res.status(502).json({ error: 'Model javob qaytarmadi. Qayta urinib koʻring.' });
     }
@@ -340,7 +396,7 @@ Asosiy talablar:
 app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
-    gemini_tts_enabled: Boolean(process.env.GEMINI_API_KEY),
+    gemini_tts_enabled: geminiClients.some((slot) => !slot.rejected),
   });
 });
 

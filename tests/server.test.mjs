@@ -24,7 +24,7 @@ const SERVER_ENV_VARS = [
   'GEMINI_API_KEY', 'K_SERVICE', 'TRUST_PROXY', 'PORT', 'NODE_ENV',
   'TTS_UPSTREAM_PER_MINUTE', 'TTS_UPSTREAM_GLOBAL_PER_MINUTE', 'LESSON_GENERATIONS_PER_10_MIN',
   'AUDIO_MEMORY_MAX_ENTRIES', 'AUDIO_DISK_MAX_ENTRIES',
-  'MOCK_GEMINI_TTS', 'MOCK_LESSON_MODE', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER',
+  'MOCK_GEMINI_TTS', 'MOCK_LESSON_MODE', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER', 'MOCK_GEMINI_REJECT_KEYS',
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -61,6 +61,9 @@ async function startServer({ workDir, cwd = workDir, env = {}, args = [], omitPo
 
   const childEnv = { ...process.env };
   for (const name of SERVER_ENV_VARS) delete childEnv[name];
+  for (const name of Object.keys(childEnv)) {
+    if (/^GEMINI_API_KEY(_\d+)?$/.test(name)) delete childEnv[name];
+  }
   Object.assign(childEnv, { PORT: String(port), MOCK_LOG: mockLog, MOCK_PROMPT_FILE: promptFile }, env);
   if (omitPort) delete childEnv.PORT;
 
@@ -391,6 +394,65 @@ describe('server (Gemini is mocked)', () => {
         assert.equal(diskClips(workDir), 0);
         assert.equal(upstreamCalls(server, 'gemini'), 1);
       }));
+
+    it('skips a rejected (403/billing) key and falls back to GEMINI_API_KEY_2, then stops retrying the bad key', () =>
+      usingServer(
+        {
+          env: {
+            NODE_ENV: 'production',
+            GEMINI_API_KEY: 'bad-key',
+            GEMINI_API_KEY_2: 'good-key',
+            MOCK_GEMINI_REJECT_KEYS: 'bad-key',
+          },
+        },
+        async (server) => {
+          const first = await tts(server, 'Один');
+          assert.equal(first.status, 200);
+          assert.equal((await first.json()).model, 'gemini-3.8-flash-lite-tts');
+          assert.equal(upstreamCalls(server, 'gemini'), 2);
+
+          const second = await tts(server, 'Два');
+          assert.equal(second.status, 200);
+          assert.equal(upstreamCalls(server, 'gemini'), 3);
+          assert.ok(server.logs().includes('Gemini key rejected on GEMINI_API_KEY'), server.logs());
+        },
+      ));
+
+    it('rotates to GEMINI_API_KEY_2 when GEMINI_API_KEY hits its quota', () =>
+      usingServer(
+        {
+          env: {
+            NODE_ENV: 'production',
+            GEMINI_API_KEY: 'key-1',
+            GEMINI_API_KEY_2: 'key-2',
+            MOCK_GEMINI_DAILY_AFTER: '1',
+          },
+        },
+        async (server) => {
+          assert.equal((await tts(server, 'Один')).status, 200);
+          assert.equal((await tts(server, 'Два')).status, 200);
+          assert.equal(upstreamCalls(server, 'gemini'), 3);
+          assert.ok(server.logs().includes('quota reached on GEMINI_API_KEY'), server.logs());
+        },
+      ));
+
+    it('returns 503 without retrying when all configured keys are rejected (403)', () =>
+      usingServer(
+        {
+          env: {
+            NODE_ENV: 'production',
+            GEMINI_API_KEY: 'bad-key',
+            MOCK_GEMINI_REJECT_KEYS: 'bad-key',
+          },
+        },
+        async (server) => {
+          assert.equal((await tts(server, 'Один')).status, 503);
+          assert.equal((await tts(server, 'Два')).status, 503);
+          assert.equal(upstreamCalls(server, 'gemini'), 1);
+          const health = await (await fetch(url(server, '/api/health'))).json();
+          assert.equal(health.gemini_tts_enabled, false);
+        },
+      ));
 
     it('lesson prompt carries a sanitised one-line topic and a known level', () =>
       usingServer(withKey(), async (server) => {
