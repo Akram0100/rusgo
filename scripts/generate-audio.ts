@@ -10,7 +10,7 @@
 // any time: files that exist are kept, and the manifest is saved after every phrase. The phrases are done in
 // the order a learner meets them, and a daily quota ends the run cleanly: run it again after the reset (the
 // free Gemini tier allows 100 requests a day for this model, the lessons need 272). More keys in .env
-// (GEMINI_API_KEY_2 ... GEMINI_API_KEY_5) let the run go on with the next key when one key's day is used up;
+// (GEMINI_API_KEY_2, GEMINI_API_KEY_3, ...) let the run go on with the next key when one key's day is used up;
 // Google counts the quota per project, not per key, so a key only adds requests when it comes from another project.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,10 +21,12 @@ import { collectAudioTextsInLessonOrder } from '../src/utils/audioTexts';
 import { fetchFallbackRussianAudio, synthesizeWithGemini, TTS_MODEL, TTS_VOICE } from '../server/tts';
 import { parseWav } from '../server/audioFormat';
 import { encodeMp3, inspectMp3 } from './lib/mp3';
-import { describeQuota, isDailyQuota, isQuotaError, retryAfterSeconds } from './lib/quota';
+import { describeQuota, isDailyQuota, isKeyRejectedError, isQuotaError, retryAfterSeconds } from './lib/quota';
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
-dotenv.config({ path: [path.join(projectRoot, '.env.local'), path.join(projectRoot, '.env')], quiet: true });
+if (process.env.RUSGO_SKIP_DOTENV !== '1') {
+  dotenv.config({ path: [path.join(projectRoot, '.env.local'), path.join(projectRoot, '.env')], quiet: true });
+}
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -40,7 +42,7 @@ if (flag('help')) {
   --delay=MS             pause between requests (default 700)
   --retry-wait=MS        pause before a retry (default 3000; a quota error waits 65 s)
   --out=DIR              output directory (default public/audio)
-Keys: GEMINI_API_KEY, and optionally GEMINI_API_KEY_2 ... GEMINI_API_KEY_5 (each from its own Google project),
+Keys: GEMINI_API_KEY, and optionally GEMINI_API_KEY_2, GEMINI_API_KEY_3, ... (each from its own Google project),
 used one after the other as their daily quotas run out.`);
   process.exit(0);
 }
@@ -73,7 +75,10 @@ const requestedSource = option('source');
 if (requestedSource !== undefined && requestedSource !== 'gemini' && requestedSource !== 'google') {
   fail(`--source must be "gemini" or "google", got "${requestedSource}"`);
 }
-const KEY_NAMES = ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4', 'GEMINI_API_KEY_5'];
+const numberedKeyNames = Object.keys(process.env)
+  .filter((name) => /^GEMINI_API_KEY_(\d+)$/.test(name) && Number(name.slice('GEMINI_API_KEY_'.length)) >= 2)
+  .sort((a, b) => Number(a.slice('GEMINI_API_KEY_'.length)) - Number(b.slice('GEMINI_API_KEY_'.length)));
+const KEY_NAMES = ['GEMINI_API_KEY', ...numberedKeyNames];
 const apiKeys = [...new Set(KEY_NAMES.map((name) => process.env[name]?.trim()).filter((key): key is string => Boolean(key)))];
 const source: Source = (requestedSource as Source | undefined) ?? (apiKeys.length > 0 ? 'gemini' : 'google');
 if (source === 'gemini' && apiKeys.length === 0) fail('--source=gemini needs GEMINI_API_KEY (set it in .env.local).');
@@ -106,13 +111,17 @@ async function synthesizeMp3(text: string): Promise<Buffer> {
 /** The voice service's daily quota is used up: nothing more can be generated until it resets. */
 class DailyQuotaError extends Error {}
 
+/** The API key itself was rejected (billing, disabled, or invalid): retrying it will not help. */
+class KeyRejectedError extends Error {}
+
 async function withRetries<T>(task: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await task();
     } catch (error) {
-      // A daily quota does not come back within this run: stop at once, the progress is saved
+      // A daily quota or rejected key does not come back within this run: stop trying this key at once
       if (isDailyQuota(error)) throw new DailyQuotaError(String(error));
+      if (isKeyRejectedError(error)) throw new KeyRejectedError(String(error));
       if (attempt >= MAX_ATTEMPTS) throw error;
 
       let wait = retryWait * attempt;
@@ -126,17 +135,19 @@ async function withRetries<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The phrase from the key in use, moving on to the next key when the daily quota of this one is used up. */
+/** The phrase from the key in use, moving on to the next key when this one's daily quota is used up or it is rejected. */
 async function synthesizeWithAnyKey(text: string): Promise<Buffer> {
   for (;;) {
     try {
       return await withRetries(() => synthesizeMp3(text));
     } catch (error) {
-      if (!(error instanceof DailyQuotaError) || keyIndex >= clients.length - 1) throw error;
+      const unusableKey = error instanceof DailyQuotaError || error instanceof KeyRejectedError;
+      if (!unusableKey || keyIndex >= clients.length - 1) throw error;
       const usedUp = keyIndex + 1;
       keyIndex++;
+      const reason = error instanceof KeyRejectedError ? 'rejected by service' : 'daily quota used up';
       console.log(
-        `  key ${usedUp}/${clients.length}: daily quota used up (${describeQuota(error)}); going on with key ${keyIndex + 1}/${clients.length}`,
+        `  key ${usedUp}/${clients.length}: ${reason} (${describeQuota(error)}); going on with key ${keyIndex + 1}/${clients.length}`,
       );
     }
   }
@@ -218,6 +229,14 @@ for (const [index, text] of queue.entries()) {
       console.error(
         `${label} The daily quota of the voice service is used up${clients.length > 1 ? ` on all ${clients.length} keys` : ''}: ${describeQuota(error)}.\n` +
           'What was generated is saved: run the command again after the quota resets (usually the next day), or with a key that has a higher limit.',
+      );
+      break;
+    }
+    if (error instanceof KeyRejectedError) {
+      aborted = true;
+      console.error(
+        `${label} Key ${keyIndex + 1}/${clients.length} was rejected by the voice service (${describeQuota(error)}).\n` +
+          'What was generated is saved: check the API key / billing status and run the command again.',
       );
       break;
     }

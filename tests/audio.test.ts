@@ -18,7 +18,7 @@ import { getStaticAudioUrl, resetAudioManifest } from '../src/utils/staticAudio'
 import { preloadAudioRecordings } from '../src/utils/audio';
 import { normalizeGeminiAudio, parsePcmMimeType, parseWav, pcmToWav } from '../server/audioFormat';
 import { encodeMp3, inspectMp3 } from '../scripts/lib/mp3';
-import { describeQuota, isDailyQuota, isQuotaError, retryAfterSeconds } from '../scripts/lib/quota';
+import { describeQuota, isDailyQuota, isKeyRejectedError, isQuotaError, retryAfterSeconds } from '../scripts/lib/quota';
 
 const projectRoot = path.resolve(import.meta.dirname, '..');
 
@@ -242,6 +242,20 @@ describe('quota errors (scripts/lib/quota.ts)', () => {
     assert.equal(describeQuota(new Error('429 Quota exceeded')), 'Error: 429 Quota exceeded');
     assert.ok(describeQuota(new Error('x'.repeat(1000))).length <= 200);
   });
+
+  it('recognises rejected keys (billing, permission, or invalid key errors)', () => {
+    for (const error of [
+      new Error('{"error":{"code":403,"message":"There are issues with your billing account","status":"PERMISSION_DENIED"}}'),
+      new Error('UNAUTHENTICATED: API key not valid'),
+      new Error('API_KEY_INVALID'),
+      new Error('HTTP 403 Forbidden'),
+    ]) {
+      assert.equal(isKeyRejectedError(error), true, String(error));
+    }
+    for (const error of [perMinute, perDay, new Error('500 INTERNAL'), new Error('fetch failed'), null]) {
+      assert.equal(isKeyRejectedError(error), false, String(error));
+    }
+  });
 });
 
 describe('phrases to pre-generate (src/utils/audioTexts.ts)', () => {
@@ -431,13 +445,16 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
   let runs = 0;
   const run = (args: string[], env: Record<string, string> = {}) => {
     const childEnv: Record<string, string | undefined> = { ...process.env };
-    for (const name of ['MOCK_TRANSLATE', 'MOCK_GEMINI_TTS', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER']) delete childEnv[name];
-    // Empty rather than deleted: the script would otherwise read the real keys from the project's .env
-    for (const name of ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4', 'GEMINI_API_KEY_5']) childEnv[name] = '';
+    for (const name of ['MOCK_TRANSLATE', 'MOCK_GEMINI_TTS', 'MOCK_MP3_FILE', 'MOCK_GEMINI_DAILY_AFTER', 'MOCK_GEMINI_REJECT_KEYS']) {
+      delete childEnv[name];
+    }
+    for (const name of Object.keys(childEnv)) {
+      if (/^GEMINI_API_KEY(_\d+)?$/.test(name)) delete childEnv[name];
+    }
     const mockLog = path.join(workDir, `mock-${++runs}.log`);
     const result = spawnSync(process.execPath, ['--import', tsxPreload, '--import', mockPreload, scriptFile, ...args], {
       cwd: workDir,
-      env: { ...childEnv, MOCK_LOG: mockLog, MOCK_MP3_FILE: voiceFile, ...env },
+      env: { ...childEnv, RUSGO_SKIP_DOTENV: '1', MOCK_LOG: mockLog, MOCK_MP3_FILE: voiceFile, ...env },
       encoding: 'utf8',
       timeout: 120_000,
     });
@@ -591,6 +608,58 @@ describe('scripts/generate-audio.ts (the voices are mocked)', () => {
     const result = run([`--out=${freshOut()}`, '--dry-run'], { GEMINI_API_KEY: 'test-key', GEMINI_API_KEY_2: ' test-key ' });
     assert.match(result.output, /Voice: Gemini/);
     assert.doesNotMatch(result.output, /API keys/);
+  });
+
+  it('loads keys beyond _5 in numeric order and uses them in sequence', () => {
+    const out = freshOut();
+    const result = run([`--out=${out}`, '--source=gemini', '--limit=5', ...fast], {
+      GEMINI_API_KEY: 'test-key-1',
+      GEMINI_API_KEY_10: 'test-key-10',
+      GEMINI_API_KEY_6: 'test-key-6',
+      MOCK_GEMINI_TTS: 'pcm',
+      MOCK_GEMINI_DAILY_AFTER: '2',
+    });
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /Gemini \(.*\), 3 API keys/);
+    assert.match(result.output, /key 1\/3: daily quota used up .*; going on with key 2\/3/);
+    assert.match(result.output, /key 2\/3: daily quota used up .*; going on with key 3\/3/);
+    assert.deepEqual(Object.keys(readManifest(out).files).sort(), phrases.slice(0, 5).sort());
+    assert.doesNotMatch(result.output, /test-key/);
+  });
+
+  it('skips a key rejected with 403/billing error after 1 attempt and continues with the next key', () => {
+    const out = freshOut();
+    const result = run([`--out=${out}`, '--source=gemini', '--limit=4', ...fast], {
+      GEMINI_API_KEY: 'test-key-1',
+      GEMINI_API_KEY_3: 'bad-key-3',
+      GEMINI_API_KEY_6: 'test-key-6',
+      MOCK_GEMINI_TTS: 'pcm',
+      MOCK_GEMINI_DAILY_AFTER: '2',
+      MOCK_GEMINI_REJECT_KEYS: 'bad-key-3',
+    });
+    assert.equal(result.status, 0, result.output);
+    assert.match(result.output, /key 1\/3: daily quota used up .*; going on with key 2\/3/);
+    assert.match(result.output, /key 2\/3: rejected by service .*; going on with key 3\/3/);
+    assert.equal(result.calls.length, 6, '2 ok + 1 daily quota (key 1) + 1 rejected (key 2, no retry) + 2 ok (key 3)');
+    assert.deepEqual(Object.keys(readManifest(out).files).sort(), phrases.slice(0, 4).sort());
+    assert.equal((result.output.match(/FAILED/g) ?? []).length, 0);
+    assert.doesNotMatch(result.output, /bad-key-3|test-key-/);
+  });
+
+  it('stops immediately when the last or only key is rejected with 403 and keeps saved files', () => {
+    const out = freshOut();
+    const result = run([`--out=${out}`, '--source=gemini', '--limit=5', ...fast], {
+      GEMINI_API_KEY: 'test-key-1',
+      GEMINI_API_KEY_2: 'bad-key-2',
+      MOCK_GEMINI_TTS: 'pcm',
+      MOCK_GEMINI_DAILY_AFTER: '2',
+      MOCK_GEMINI_REJECT_KEYS: 'bad-key-2',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.output, /Key 2\/2 was rejected by the voice service/);
+    assert.equal(result.calls.length, 4, '2 ok + 1 daily quota (key 1) + 1 rejected (key 2)');
+    assert.deepEqual(Object.keys(readManifest(out).files).sort(), phrases.slice(0, 2).sort());
+    assert.equal((result.output.match(/FAILED/g) ?? []).length, 0);
   });
 
   it('a per-minute quota is retried, then counts as a failure; five of them in a row stop the run', () => {

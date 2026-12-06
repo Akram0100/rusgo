@@ -46,6 +46,22 @@ globalThis.fetch = async (input, init) => {
       };
       // MOCK_GEMINI_DAILY_AFTER=N: the first N requests with each key work, then that key's daily limit is reached
       const apiKey = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('x-goog-api-key');
+      const rejectedKeys = (process.env.MOCK_GEMINI_REJECT_KEYS || '')
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+      if (apiKey && rejectedKeys.includes(apiKey)) {
+        return json(
+          {
+            error: {
+              code: 403,
+              message: 'There are issues with your billing account, please resolve / pay your outstanding balance for project: projects/test',
+              status: 'PERMISSION_DENIED',
+            },
+          },
+          403,
+        );
+      }
       geminiTtsRequests.set(apiKey, (geminiTtsRequests.get(apiKey) ?? 0) + 1);
       if (Number(process.env.MOCK_GEMINI_DAILY_AFTER) > 0 && geminiTtsRequests.get(apiKey) > Number(process.env.MOCK_GEMINI_DAILY_AFTER)) return dailyLimit();
 

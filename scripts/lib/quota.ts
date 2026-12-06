@@ -11,6 +11,12 @@ export const isQuotaError = (error: unknown): boolean =>
 export const isDailyQuota = (error: unknown): boolean =>
   isQuotaError(error) && /PerDay|per day|per_day|daily/i.test(String(error));
 
+/** The key itself cannot be used (invalid, disabled, or billing/permission denied); retrying it will not help. */
+export const isKeyRejectedError = (error: unknown): boolean =>
+  /PERMISSION_DENIED|UNAUTHENTICATED|API_KEY_INVALID|API key not valid|billing account|"code"\s*:\s*403|HTTP 403/i.test(
+    String(error),
+  );
+
 /**
  * A short, readable account of a quota error: which limit was hit and, when the service says, when it resets.
  * Gemini's own message is a screenful of JSON and links.
