@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   MessageCircle,
@@ -14,6 +14,7 @@ import {
 import { speakRussian, playTileClick, playSuccessChime, playErrorTone } from '../utils/audio';
 import { SCENARIOS, DialogueStep } from '../data/roleplay';
 import { afterCorrectAnswer } from '../utils/roleplay';
+import { shuffle } from '../utils/shuffle';
 
 interface RoleplayModalProps {
   isOpen: boolean;
@@ -35,6 +36,7 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({
   const [isFinished, setIsFinished] = useState<boolean>(false);
   const [reward, setReward] = useState<{ xp: number; firstTime: boolean } | null>(null);
   const [wrongOption, setWrongOption] = useState<string | null>(null);
+  const [sessionSeed, setSessionSeed] = useState<number>(0);
 
   const scenario = SCENARIOS[selectedScenarioIndex];
 
@@ -47,6 +49,7 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({
     setIsFinished(false);
     setReward(null);
     setWrongOption(null);
+    setSessionSeed((seed) => seed + 1);
     speakRussian(initialNpcStep.ru, 0.95);
   };
 
@@ -56,11 +59,16 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({
     }
   }, [isOpen]);
 
+  const currentStep = isOpen ? scenario.steps[currentStepIndex + 1] : undefined;
+  const shuffledOptions = useMemo(
+    () => (currentStep?.options ? shuffle(currentStep.options) : []),
+    [currentStep, sessionSeed],
+  );
+
   if (!isOpen) return null;
 
-  const currentStep = scenario.steps[currentStepIndex + 1];
-
   const handleSelectOption = (option: { text: string; isCorrect: boolean }) => {
+    if (!currentStep) return;
     playTileClick();
 
     if (option.isCorrect) {
@@ -104,7 +112,9 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({
               <h3 className="font-extrabold text-sm text-slate-900">
                 Muloqot Simulyatori (Roleplay)
               </h3>
-              <p className="text-xs text-slate-500">{scenario.title}</p>
+              <p className="text-xs text-slate-500">
+                {scenario.title} • {scenario.topicUz}
+              </p>
             </div>
           </div>
           <button
@@ -246,11 +256,11 @@ export const RoleplayModal: React.FC<RoleplayModalProps> = ({
               </p>
 
               <div className="space-y-2">
-                {currentStep?.options?.map((opt, idx) => {
+                {shuffledOptions.map((opt) => {
                   const isWrong = wrongOption === opt.text;
                   return (
                     <button
-                      key={idx}
+                      key={opt.text}
                       onClick={() => handleSelectOption(opt)}
                       className={`w-full p-3 rounded-2xl text-left border-2 transition-all cursor-pointer font-bold text-sm shadow-xs active:scale-[0.99] flex items-center justify-between ${
                         isWrong

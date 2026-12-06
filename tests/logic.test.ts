@@ -790,6 +790,20 @@ describe('role-play dialogues', () => {
     assert.ok(steps, 'the bundled scenarios include one that ends on the learner');
     assert.deepEqual(afterCorrectAnswer(steps, steps.length - 1), { reply: null, finished: true });
   });
+
+  it('includes the core migrant real-life scenarios and valid Russian/Uzbek lines', () => {
+    const ids = new Set(SCENARIOS.map((scenario) => scenario.id));
+    for (const required of ['cafe', 'meeting', 'taxi', 'police_docs', 'job_foreman', 'rent_room', 'pharmacy']) {
+      assert.ok(ids.has(required), `missing scenario ${required}`);
+    }
+    for (const scenario of SCENARIOS) {
+      for (const step of scenario.steps) {
+        assert.ok(step.ru.trim().length > 0 && step.ru.trim().length <= 200, `${scenario.id}: ${step.ru}`);
+        assert.ok(/[А-Яа-яЁё]/.test(step.ru), `${scenario.id}: ${step.ru}`);
+        assert.ok(step.uz.trim().length > 0, `${scenario.id}: missing uz`);
+      }
+    }
+  });
 });
 
 const makeStats = (over: Partial<UserStats> = {}): UserStats => ({
