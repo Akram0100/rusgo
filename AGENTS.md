@@ -19,7 +19,7 @@ Bu fayl loyihani davom ettiradigan AI agent uchun yozilgan. Ishni boshlashdan ol
 
 1. **Foydalanuvchiga o'zbek tilida javob bering.** Har javob oxirida aniq bitta taklif bering, foydalanuvchi uni "ok" bilan tasdiqlaydi.
 2. **Commit va push faqat foydalanuvchi "ok" degandan keyin qilinadi**, har to'plam alohida tasdiqlanadi. Force-push, rebase, amend qilmang, git config va remote URLni o'zgartirmang.
-3. **`.env` faylini hech qachon ochmang, chiqarmang, commit qilmang.** Unda Gemini kalitlari turadi: `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`. Skriptlar uni o'zi o'qiydi.
+3. **`.env` faylini hech qachon ochmang, chiqarmang, commit qilmang.** Unda Gemini kalitlari turadi: `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, ... (istalgan raqamli kalitlar qo'llab-quvvatlanadi). Skriptlar uni o'zi o'qiydi.
 4. **Yangi darslar yozilsa, push qilishdan oldin foydalanuvchiga so'z ro'yxatini ko'rsating.**
 5. **Push qilgandan keyin saytda tekshiring.** Service worker deploydan keyingi birinchi yuklashda eski bundle beradi, shuning uchun sahifani 2 marta yuklang. Yangi bundle borligini `/assets/index-*.js` nomi o'zgarganidan bilasiz.
 6. **Foydalanuvchiga real holatni ayting.** Test o'tmasa, buni yashirmang.
@@ -29,7 +29,8 @@ Bu fayl loyihani davom ettiradigan AI agent uchun yozilgan. Ishni boshlashdan ol
 ```bash
 npm install            # bog'liqliklar (node_modules bor)
 npm run lint           # tsc --noEmit — tip tekshiruvi
-npm test               # logic + audio (139) va server (29) testlari
+npm test               # logic + audio (151) va server (30) testlari
+npm run test:rules     # Firestore qoidalari (58 test, emulyator)
 npx vite build         # build tekshiruvi
 npm run audio:generate # MP3 yaratish (Gemini TTS, kunlik limit)
 npm run dev            # lokal server (tsx server.ts)
@@ -44,19 +45,20 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
 
 | Fayl | Nima |
 |---|---|
-| `src/data/lessons.ts` | Eski darslar `LESSON_1_DATA`…`LESSON_8_DATA` va **`INITIAL_A1_LESSONS`**. Bu 48 ta A1 darsi osondan qiyinga tartibda, 8 bosqichda. O'quvchi ko'radigan dars raqami shu ro'yxatdagi o'rin. `INITIAL_LESSONS` = A1 + A2 + B1. |
+| `src/data/lessons.ts` | Eski darslar `LESSON_1_DATA`…`LESSON_8_DATA`, **`A1_UNITS`** (8 ta boʻlim) va **`INITIAL_A1_LESSONS`**. Bu 48 ta A1 darsi osondan qiyinga tartibda, 8 bosqichda. O'quvchi ko'radigan dars raqami shu ro'yxatdagi o'rin. `INITIAL_LESSONS` = A1 + A2 + B1. |
 | `src/data/a1Unit1.ts` … `a1Unit8.ts` | 9–48-darslar (`LESSON_9_DATA`…`LESSON_48_DATA`). Dars `lesson_id` lari yozilgan tartibni saqlaydi, o'qitish tartibi esa `INITIAL_A1_LESSONS` da. |
 | `src/data/advancedLessons.ts` | A2 (3 dars), B1 (2 dars). |
-| `src/data/grammar.ts`, `src/data/roleplay.ts` | Grammatika eslatmalari va rolli o'yin dialoglari. |
+| `src/data/grammar.ts`, `src/data/roleplay.ts` | Grammatika eslatmalari va 7 ta hayotiy rolli o'yin dialoglari. |
+| `src/utils/units.ts`, `src/components/CourseRoadmap.tsx` | 8 ta A1 bo'limi xaritasi; har bir bo'limning 1-darsi boshidan ochiq (Ish, Hujjatlar, Sog'liq darhol ochiladi). |
 | `src/types/lesson.ts` | `LessonPackage`. Mashq turlari: `multiple_choice`, `translate_order` (+ `accepted_orders`), `fill_blank`, `learn_word`, `type_word`. Lug'atda `alternatives` maydoni bor. |
 | `src/utils/duolingoFlow.ts` | `buildDuolingoProgression` (pastda batafsil), `addRetry`, `lessonStepsDone`. |
 | `src/utils/typing.ts` | Javob tekshiruvi (pastda batafsil). |
-| `src/utils/review.ts` | Takrorlash: Leitner qutilari, 1/2/4/7/14/30 kun. Ma'lumot localStorage `rusgo_review_deck` da. |
+| `src/utils/review.ts` | Takrorlash: Leitner qutilari, 1/2/4/7/14/30 kun. Ma'lumot localStorage `rusgo_review_deck` va Firestore `reviewCards` da sinxronlanadi. |
 | `src/utils/xp.ts` | XP: birinchi marta 50 + har karta uchun 5; takror o'tganda 10. |
-| `src/App.tsx` | Asosiy holat. Keyingi dars ro'yxatdagi indeks bo'yicha ochiladi. |
+| `src/App.tsx` | Asosiy holat va bulut sinxronizatsiyasi (`unlockedAchievements`, `completedRoleplays`, `lastActiveDate`, `reviewCards`). Keyingi dars ro'yxatdagi indeks bo'yicha ochiladi. |
 | `src/utils/audioTexts.ts` | Ovozlanadigan hamma iboralar ro'yxati. |
 | `scripts/generate-audio.ts` | Gemini TTS bilan `public/audio/*.mp3` va `public/audio/manifest.json` yaratadi. |
-| `tests/logic.test.ts`, `tests/audio.test.ts`, `tests/server.test.mjs` | Testlar. Ular dars ma'lumotlari qoidalarini ham tekshiradi. |
+| `tests/logic.test.ts`, `tests/audio.test.ts`, `tests/server.test.mjs`, `tests/firestore-rules.test.mjs` | Testlar. Ular dars ma'lumotlari, audio, server va Firestore qoidalarini tekshiradi. |
 
 `buildDuolingoProgression` darsni qadamlarga aylantiradi:
 - lug'atdagi so'z birinchi uchragan mashqdan oldin "Yangi so'z" kartasi qo'yiladi;
@@ -97,11 +99,11 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
 
 ## 6. Audio (MP3)
 
-- **Holat:** 1013 ta iboradan 307 tasining MP3 fayli bor (30.3%, ~4.2 MB). Qolganlarini sayt `/api/tts` orqali faqat o'quvchi bosganda jonli ovozlaydi (fonda oldindan yuklash `60d7f7d` da olib tashlangan); bu Gemini kvotasini sarflaydi.
+- **Holat:** 1041 ta iboradan 363 tasining MP3 fayli bor (34.9%, ~4.78 MB). Qolganlarini sayt `/api/tts` orqali faqat o'quvchi bosganda Gemini TTS bilan jonli ovozlaydi (fonda oldindan yuklash `60d7f7d` da, Google Translate robot fallback ovozi esa `57d0c6e` da to'liq olib tashlangan); limit tugasa `/api/tts` 503 qaytaradi.
 - **Kunlik limit:**
-  - `GEMINI_API_KEY` — kuniga ~100 so'rov. Bu kvotani saytning `/api/tts` i ham ishlatadi.
-  - `_2`, `_3` — kuniga ~10 tadan.
-  - Kvota kalitga emas, Google Cloud **loyihasiga** beriladi. Generator bir kalitning limiti tugasa, keyingisiga o'tadi.
+  - `GEMINI_API_KEY` — kuniga ~100 so'rov (yoki free tierda ~10). Bu kvotani saytning `/api/tts` i ham ishlatadi.
+  - `GEMINI_API_KEY_2`, `_3`, `_4`, `_5`, `_6`, ... — istalgan raqamli kalitlar avtomatik o'qiladi (`0ca45e4`), har bir alohida loyiha kuniga ~10 tadan beradi.
+  - Kvota kalitga emas, Google Cloud **loyihasiga** beriladi. Generator bir kalitning limiti tugasa yoki `403`/billing xatosi chiqsa, darhol keyingisiga o'tadi (`0ca45e4`).
 - **Kunlik ish tartibi.** Bu ishni Claude Code'dagi `rusgo-audio-daily` vazifasi bajarardi. Boshqa agent uchun qo'lda:
   1. `npm run audio:generate`
   2. `npm test`
@@ -111,7 +113,7 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
 
 ## 7. Hozirgi holat (2026-12-06)
 
-Hammasi oxirgi commit `a80ae42` gacha push qilingan va saytda ishlayapti.
+Hammasi oxirgi commit `57d0c6e` gacha push qilingan va saytda ishlayapti (`index-BrCudgc9.js`).
 
 - **Kontent:**
   - 48 ta A1 darsi (~480 so'z) osondan qiyinga 8 bosqichda tartiblangan.
@@ -132,7 +134,12 @@ Hammasi oxirgi commit `a80ae42` gacha push qilingan va saytda ishlayapti.
 - **Keyingi commitlar:**
   - `d35fdb2`: +159 ta MP3 qo'shildi (jami 307/1013);
   - `60d7f7d`: `/api/tts` ni fonda oldindan chaqirish olib tashlandi;
-  - `a80ae42`: ishlatilmayotgan `motion` paketi va 3 ta keraksiz fayl (`LessonSelector.tsx`, `PWAInstallButton.tsx`, `usePWAInstall.ts`) o'chirildi, `bun.lock` yangilandi; saytda `index-Da1q6akg.js` bilan tekshirildi.
+  - `a80ae42`: ishlatilmayotgan `motion` paketi va 3 ta keraksiz fayl (`LessonSelector.tsx`, `PWAInstallButton.tsx`, `usePWAInstall.ts`) o'chirildi, `bun.lock` yangilandi; saytda `index-Da1q6akg.js` bilan tekshirildi;
+  - `0ca45e4` va `7aceeb3`: istalgan raqamli Gemini kalitlari + `403` kalitni tashlab o'tish qo'shildi, +56 ta MP3 yaratildi (jami `363/1041`);
+  - `aea18f7`: 8 bo'limli A1 kurs xaritasi (`CourseRoadmap`) va har bo'limning 1-darsini darhol ochish qo'shildi;
+  - `6e6311b`: muloqot simulyatoriga 4 ta hayotiy dialog qo'shildi (jami 7 ta), variantlar aralashtirildi;
+  - `b3a0459`: `reviewCards`, `unlockedAchievements`, `completedRoleplays`, `lastActiveDate` Firestore'ga sinxronlandi va `firestore.rules` yangilandi;
+  - `57d0c6e`: Google Translate robot fallback ovozi olib tashlandi (faqat Gemini TTS + `v6_` brauzer keshi); saytda `index-BrCudgc9.js` bilan tekshirildi.
 
 ## 8. Ochiq ishlar (taklif tartibida)
 
@@ -144,7 +151,7 @@ Hammasi oxirgi commit `a80ae42` gacha push qilingan va saytda ishlayapti.
 2. **Kichik ekranda 4-variant pastki "Tekshirish" paneli ostida qolishi mumkin.** Sahifa aylanadi, shuning uchun bu hozircha qoldirilgan.
 3. **Tinish belgisi so'z bo'lagiga yopishgan.** Muqobil tartibda "Я в Москве. живу" ko'rinishi chiqadi. Bu faqat ko'rinish masalasi, javob to'g'ri tekshiriladi.
 4. **Texnik qarzlar:**
-   - `firestore.rules` deploy qilinmagan.
+   - `firestore.rules` yangilandi (emulyatorda 58/58 pass), lekin Firebase'ga hali deploy qilinmagan.
    - Firebase web apiKey ommaviy repoda turibdi; Google Cloud'da kalitga cheklov qo'yish kerak.
    - XP brauzerda hisoblanadi; haqiqiy reyting uchun server tomonida hisoblash kerak.
    - Oflayn ijro sinalmagan.
