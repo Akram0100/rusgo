@@ -1346,6 +1346,7 @@ import { LESSON_34_DATA, LESSON_35_DATA, LESSON_36_DATA, LESSON_37_DATA, LESSON_
 import { LESSON_39_DATA, LESSON_40_DATA, LESSON_41_DATA, LESSON_42_DATA, LESSON_43_DATA } from './a1Unit7';
 import { LESSON_44_DATA, LESSON_45_DATA, LESSON_46_DATA, LESSON_47_DATA, LESSON_48_DATA } from './a1Unit8';
 import { LESSON_49_DATA, LESSON_50_DATA, LESSON_51_DATA, LESSON_52_DATA, LESSON_53_DATA, LESSON_54_DATA } from './a1Unit9';
+import { LESSON_55_DATA, LESSON_56_DATA, LESSON_57_DATA, LESSON_58_DATA, LESSON_59_DATA, LESSON_60_DATA } from './a1Unit10';
 
 export interface A1Unit {
   id: string;
@@ -1494,6 +1495,21 @@ export const A1_UNITS: A1Unit[] = [
       LESSON_52_DATA,
       LESSON_53_DATA,
       LESSON_54_DATA,
+    ],
+  },
+  {
+    id: 'unit_10',
+    number: 10,
+    title: 'Ish, oila va hayot',
+    subtitle: 'Ombor, avto, maktab, dam olish, mehmondorchilik',
+    icon: '📦',
+    lessons: [
+      LESSON_55_DATA,
+      LESSON_56_DATA,
+      LESSON_57_DATA,
+      LESSON_58_DATA,
+      LESSON_59_DATA,
+      LESSON_60_DATA,
     ],
   },
 ];

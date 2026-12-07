@@ -1142,9 +1142,9 @@ describe('achievement rewards', () => {
 });
 
 describe('A1 units and roadmap unlocking (src/utils/units.ts)', () => {
-  it('defines 9 numbered A1 units that flatten to INITIAL_A1_LESSONS and mark units 6-8 as priority', () => {
-    assert.equal(A1_UNITS.length, 9);
-    assert.deepEqual(A1_UNITS.map((u) => u.number), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  it('defines 10 numbered A1 units that flatten to INITIAL_A1_LESSONS and mark units 6-8 as priority', () => {
+    assert.equal(A1_UNITS.length, 10);
+    assert.deepEqual(A1_UNITS.map((u) => u.number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     assert.deepEqual(
       A1_UNITS.flatMap((u) => u.lessons.map((l) => l.lesson_id)),
       INITIAL_A1_LESSONS.map((l) => l.lesson_id),
@@ -1157,11 +1157,11 @@ describe('A1 units and roadmap unlocking (src/utils/units.ts)', () => {
 
   it('unlocks the first lesson of every A1 unit immediately while keeping subsequent unit lessons locked', () => {
     const starter = ['a1_lesson_01'];
-    assert.equal(A1_UNIT_START_IDS.size, 9);
-    for (const startId of ['a1_lesson_31', 'a1_lesson_24', 'a1_lesson_23', 'a1_lesson_49']) {
+    assert.equal(A1_UNIT_START_IDS.size, 10);
+    for (const startId of ['a1_lesson_31', 'a1_lesson_24', 'a1_lesson_23', 'a1_lesson_49', 'a1_lesson_55']) {
       assert.equal(isLessonUnlocked(startId, starter), true, startId);
     }
-    for (const laterId of ['a1_lesson_43', 'a1_lesson_25', 'a1_lesson_09', 'a1_lesson_50']) {
+    for (const laterId of ['a1_lesson_43', 'a1_lesson_25', 'a1_lesson_09', 'a1_lesson_50', 'a1_lesson_56']) {
       assert.equal(isLessonUnlocked(laterId, starter), false, laterId);
     }
     assert.equal(isLessonUnlocked('a1_lesson_43', [...starter, 'a1_lesson_43']), true);
@@ -1191,10 +1191,10 @@ describe('A1 units and roadmap unlocking (src/utils/units.ts)', () => {
     assert.equal(findUnitForLesson('ai_custom_123'), undefined);
   });
 
-  it('groupA1LessonsByUnit keeps extra AI-generated A1 lessons separate from the 9 units', () => {
+  it('groupA1LessonsByUnit keeps extra AI-generated A1 lessons separate from the 10 units', () => {
     const aiLesson = { ...INITIAL_A1_LESSONS[0], lesson_id: 'ai_custom_test' };
     const grouped = groupA1LessonsByUnit([...INITIAL_A1_LESSONS, aiLesson]);
-    assert.equal(grouped.units.length, 9);
+    assert.equal(grouped.units.length, 10);
     assert.deepEqual(
       grouped.extraLessons.map((l) => l.lesson_id),
       ['ai_custom_test'],

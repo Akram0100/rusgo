@@ -797,7 +797,7 @@ export default function App() {
         {activeTab === 'trainer' && !isCompleted && !isOutOfHearts && currentIndex === 0 && !isChecked && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/80 text-xs">
             <span className="text-emerald-950 font-semibold">
-              9 ta A1 boʻlimi — <span className="font-extrabold">Ish</span>, <span className="font-extrabold">Hujjatlar</span> va <span className="font-extrabold">Sogʻliq</span> darhol ochiq
+              10 ta A1 boʻlimi — <span className="font-extrabold">Ish</span>, <span className="font-extrabold">Hujjatlar</span> va <span className="font-extrabold">Sogʻliq</span> darhol ochiq
             </span>
             <button
               onClick={() => {
