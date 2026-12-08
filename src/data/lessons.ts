@@ -1348,6 +1348,7 @@ import { LESSON_44_DATA, LESSON_45_DATA, LESSON_46_DATA, LESSON_47_DATA, LESSON_
 import { LESSON_49_DATA, LESSON_50_DATA, LESSON_51_DATA, LESSON_52_DATA, LESSON_53_DATA, LESSON_54_DATA } from './a1Unit9';
 import { LESSON_55_DATA, LESSON_56_DATA, LESSON_57_DATA, LESSON_58_DATA, LESSON_59_DATA, LESSON_60_DATA } from './a1Unit10';
 import { LESSON_61_DATA, LESSON_62_DATA, LESSON_63_DATA, LESSON_64_DATA, LESSON_65_DATA, LESSON_66_DATA } from './a1Unit11';
+import { LESSON_67_DATA, LESSON_68_DATA, LESSON_69_DATA, LESSON_70_DATA, LESSON_71_DATA, LESSON_72_DATA } from './a1Unit12';
 
 export interface A1Unit {
   id: string;
@@ -1526,6 +1527,21 @@ export const A1_UNITS: A1Unit[] = [
       LESSON_64_DATA,
       LESSON_65_DATA,
       LESSON_66_DATA,
+    ],
+  },
+  {
+    id: 'unit_12',
+    number: 12,
+    title: 'Taʼlim, kundalik hayot va asosiy feʼllar',
+    subtitle: 'Taʼlim, kiyim, stomatolog, kundalik feʼllar, bogʻlovchilar',
+    icon: '🎓',
+    lessons: [
+      LESSON_67_DATA,
+      LESSON_68_DATA,
+      LESSON_69_DATA,
+      LESSON_70_DATA,
+      LESSON_71_DATA,
+      LESSON_72_DATA,
     ],
   },
 ];

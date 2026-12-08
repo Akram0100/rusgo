@@ -33,7 +33,7 @@ export const getUnitNextLessonId = (
 };
 
 /**
- * Groups A1 lessons into the 11 structured units, collecting any additional A1 lessons (e.g. AI-generated)
+ * Groups A1 lessons into the 12 structured units, collecting any additional A1 lessons (e.g. AI-generated)
  * separately in `extraLessons`.
  */
 export const groupA1LessonsByUnit = (
