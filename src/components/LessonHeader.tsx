@@ -126,7 +126,7 @@ export const LessonHeader: React.FC<LessonHeaderProps> = ({
                   ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                   : 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
               }`}
-              title="Kurs xaritasi (10 ta boʻlim)"
+              title="Kurs xaritasi (11 ta boʻlim)"
               aria-label="Kurs xaritasi"
             >
               <Map className="w-3.5 h-3.5 shrink-0" />

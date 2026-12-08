@@ -1347,6 +1347,7 @@ import { LESSON_39_DATA, LESSON_40_DATA, LESSON_41_DATA, LESSON_42_DATA, LESSON_
 import { LESSON_44_DATA, LESSON_45_DATA, LESSON_46_DATA, LESSON_47_DATA, LESSON_48_DATA } from './a1Unit8';
 import { LESSON_49_DATA, LESSON_50_DATA, LESSON_51_DATA, LESSON_52_DATA, LESSON_53_DATA, LESSON_54_DATA } from './a1Unit9';
 import { LESSON_55_DATA, LESSON_56_DATA, LESSON_57_DATA, LESSON_58_DATA, LESSON_59_DATA, LESSON_60_DATA } from './a1Unit10';
+import { LESSON_61_DATA, LESSON_62_DATA, LESSON_63_DATA, LESSON_64_DATA, LESSON_65_DATA, LESSON_66_DATA } from './a1Unit11';
 
 export interface A1Unit {
   id: string;
@@ -1510,6 +1511,21 @@ export const A1_UNITS: A1Unit[] = [
       LESSON_58_DATA,
       LESSON_59_DATA,
       LESSON_60_DATA,
+    ],
+  },
+  {
+    id: 'unit_11',
+    number: 11,
+    title: 'Sport, madaniyat va vaqt',
+    subtitle: 'Hayvonlar, sport, kino, texnika, vaqt, sifatlar',
+    icon: '🎬',
+    lessons: [
+      LESSON_61_DATA,
+      LESSON_62_DATA,
+      LESSON_63_DATA,
+      LESSON_64_DATA,
+      LESSON_65_DATA,
+      LESSON_66_DATA,
     ],
   },
 ];
