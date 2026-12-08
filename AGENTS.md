@@ -45,12 +45,12 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
 
 | Fayl | Nima |
 |---|---|
-| `src/data/lessons.ts`, `src/data/lesson1.ts` | `LESSON_1_DATA` (`lesson1.ts` ga tez boshlangʻich yuklash uchun ajratilgan), eski darslar `LESSON_2_DATA`…`LESSON_8_DATA`, **`A1_UNITS`** (11 ta boʻlim) va **`INITIAL_A1_LESSONS`**. Bu 66 ta A1 darsi osondan qiyinga tartibda, 11 bosqichda. O'quvchi ko'radigan dars raqami shu ro'yxatdagi o'rin. `INITIAL_LESSONS` = A1 + A2 + B1. |
-| `src/data/a1Unit1.ts` … `a1Unit11.ts` | 9–66-darslar (`LESSON_9_DATA`…`LESSON_66_DATA`). Dars `lesson_id` lari yozilgan tartibni saqlaydi, o'qitish tartibi esa `INITIAL_A1_LESSONS` da. |
+| `src/data/lessons.ts`, `src/data/lesson1.ts` | `LESSON_1_DATA` (`lesson1.ts` ga tez boshlangʻich yuklash uchun ajratilgan), eski darslar `LESSON_2_DATA`…`LESSON_8_DATA`, **`A1_UNITS`** (12 ta boʻlim) va **`INITIAL_A1_LESSONS`**. Bu 72 ta A1 darsi osondan qiyinga tartibda, 12 bosqichda. O'quvchi ko'radigan dars raqami shu ro'yxatdagi o'rin. `INITIAL_LESSONS` = A1 + A2 + B1. |
+| `src/data/a1Unit1.ts` … `a1Unit12.ts` | 9–72-darslar (`LESSON_9_DATA`…`LESSON_72_DATA`). Dars `lesson_id` lari yozilgan tartibni saqlaydi, o'qitish tartibi esa `INITIAL_A1_LESSONS` da. |
 | `src/data/advancedLessons.ts` | A2 (3 dars), B1 (2 dars). |
 | `src/data/alphabet.ts`, `src/components/AlphabetModal.tsx` | 0-dars — 33 ta kirill harfi, 5 ta oʻqish qoidasi va 12 savollik oʻqish mashqi (`React.lazy` orqali yuklanadi). |
 | `src/data/grammar.ts`, `src/data/roleplay.ts` | Grammatika eslatmalari va 7 ta hayotiy rolli o'yin dialoglari. |
-| `src/utils/units.ts`, `src/components/CourseRoadmap.tsx` | 11 ta A1 bo'limi xaritasi; har bir bo'limning 1-darsi boshidan ochiq (Ish, Hujjatlar, Sog'liq darhol ochiladi). |
+| `src/utils/units.ts`, `src/components/CourseRoadmap.tsx` | 12 ta A1 bo'limi xaritasi; har bir bo'limning 1-darsi boshidan ochiq (Ish, Hujjatlar, Sog'liq darhol ochiladi). |
 | `src/types/lesson.ts` | `LessonPackage`. Mashq turlari: `multiple_choice`, `translate_order` (+ `accepted_orders`), `fill_blank`, `learn_word`, `type_word`. Lug'atda `alternatives` maydoni bor. |
 | `src/utils/duolingoFlow.ts` | `buildDuolingoProgression` (pastda batafsil), `addRetry`, `lessonStepsDone`. |
 | `src/utils/typing.ts` | Javob tekshiruvi (pastda batafsil). |
@@ -101,7 +101,7 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
 
 ## 6. Audio (MP3)
 
-- **Holat:** 1434 ta iboradan 464 tasining MP3 fayli bor (32.4%, ~5.92 MB). Qolganlarini sayt `/api/tts` orqali faqat o'quvchi bosganda Gemini TTS bilan jonli ovozlaydi (fonda oldindan yuklash `60d7f7d` da, Google Translate robot fallback ovozi esa `57d0c6e` da to'liq olib tashlangan); kvota tugasa yoki kalitlar rad etilsa `/api/tts` `503` qaytaradi.
+- **Holat:** 1554 ta iboradan 464 tasining MP3 fayli bor (29.9%, ~5.92 MB). Qolganlarini sayt `/api/tts` orqali faqat o'quvchi bosganda Gemini TTS bilan jonli ovozlaydi (fonda oldindan yuklash `60d7f7d` da, Google Translate robot fallback ovozi esa `57d0c6e` da to'liq olib tashlangan); kvota tugasa yoki kalitlar rad etilsa `/api/tts` `503` qaytaradi.
 - **Kunlik limit:**
   - `GEMINI_API_KEY` — kuniga ~100 so'rov (yoki free tierda ~10). Bu kvotani saytning `/api/tts` i ham ishlatadi.
   - `GEMINI_API_KEY_2`, `_3`, `_4`, `_5`, `_6`, ... — istalgan raqamli kalitlar generator (`0ca45e4`) va `server.ts` (`536cc33`) da avtomatik o'qiladi, har bir alohida loyiha kuniga ~10 tadan beradi.
@@ -115,10 +115,10 @@ Har o'zgarishdan keyin quyidagilar o'tishi shart:
 
 ## 7. Hozirgi holat (2026-12-09)
 
-Hammasi oxirgi commit `68e2170` gacha push qilingan va saytda ishlayapti (`index-DI4iJk67.js`).
+Hammasi oxirgi commit `f919ce4` gacha push qilingan va saytda ishlayapti (`index-RkuUfU1w.js`).
 
 - **Kontent:**
-  - 66 ta A1 darsi (660 so'z; A2/B1 bilan jami 71 dars, 700 so'z) osondan qiyinga 11 bosqichda tartiblangan.
+  - 72 ta A1 darsi (720 so'z; A2/B1 bilan jami 77 dars, 760 so'z) osondan qiyinga 12 bosqichda tartiblangan.
   - Har darsda taxminan 10 so'z va 10 mashq. Dars oqimi: kartalar, mashqlar, 1 yozish va 2 tinglash qadami.
   - Xato javob berilgan mashq dars oxirida qaytib keladi.
   - Takrorlash (spaced repetition) ishlaydi.
@@ -155,7 +155,9 @@ Hammasi oxirgi commit `68e2170` gacha push qilingan va saytda ishlayapti (`index
   - `0aac391`: +54 ta MP3 qoʻshildi (jami `417/1314`, `5.41 MB`);
   - `036ff4f`: `AGENTS.md` yangilandi;
   - `46545be`: +47 ta MP3 qoʻshildi (jami `464/1314`, `5.92 MB`);
-  - `68e2170`: 11-boʻlim (`a1Unit11.ts`, 61–66-darslar — hayvonlar, sport, kino/teatr, uy texnikasi, vaqt/muddat/reja, asosiy sifatlar; +60 soʻz) qoʻshildi; saytda `index-DI4iJk67.js` bilan tekshirildi.
+  - `68e2170`: 11-boʻlim (`a1Unit11.ts`, 61–66-darslar — hayvonlar, sport, kino/teatr, uy texnikasi, vaqt/muddat/reja, asosiy sifatlar; +60 soʻz) qoʻshildi; saytda `index-DI4iJk67.js` bilan tekshirildi;
+  - `7e77ffe`: `AGENTS.md` yangilandi;
+  - `f919ce4`: 12-boʻlim (`a1Unit12.ts`, 67–72-darslar — taʼlim/imtihon, oyoq kiyim/aksessuarlar, stomatolog/tahlillar, kundalik va muloqot feʼllari, joylashuv/bogʻlovchilar; +60 soʻz) qoʻshildi; saytda `index-RkuUfU1w.js` bilan tekshirildi.
 
 ## 8. Ochiq ishlar (taklif tartibida)
 
@@ -167,7 +169,7 @@ Hammasi oxirgi commit `68e2170` gacha push qilingan va saytda ishlayapti (`index
    - Firebase web apiKey ommaviy repoda turibdi; Google Cloud'da kalitga cheklov qo'yish kerak.
    - XP brauzerda hisoblanadi; haqiqiy reyting uchun server tomonida hisoblash kerak.
    - Oflayn ijro sinalmagan.
-5. **Kontentni kengaytirish:** TRKI A1 minimumi ~780 so'z, hozir 660 ta A1 soʻz (jami 700 soʻz) bor. Yangi bo'lim yozishdan oldin mavzular va so'z ro'yxatini foydalanuvchiga ko'rsating.
+5. **Kontentni kengaytirish:** TRKI A1 minimumi ~780 so'z, hozir 720 ta A1 soʻz (jami 760 soʻz) bor. Yangi bo'lim yozishdan oldin mavzular va so'z ro'yxatini foydalanuvchiga ko'rsating.
 6. **Rus tili egasi tekshiruvi:** Claude artifact sahifasi bor (https://claude.ai/artifact/JjtLKzSefs8N9bjkaQJmcA), lekin hali ishlatilmagan.
    - Tekshiruvchi natijani matn sifatida yuboradi. Satr formati: `- [a1_lesson_05/e9] Mashq 9 (XATO): ...` va keyingi qatorda `Izoh: ...`.
    - Kalitlar: `w<n>` — n-chi lug'at so'zi (0 dan sanaladi); `e<id>` — mashq id si.
